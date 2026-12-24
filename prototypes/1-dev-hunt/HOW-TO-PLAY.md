@@ -1,34 +1,35 @@
-# Freelance Dev
+# Dev Hunt
 
-A calm desk-job game. You work from home on a sunny afternoon. Three clients each send you a messy file.
-Tidy the code, fix the bugs, run the tests, ship it and get paid. Spend the money on gear for your desk.
+A small horror game about a software engineer who kept the books for the wrong people. A rival crew, the Tollmen,
+killed everyone at the office and now they are at your house. Send the ledger from your computer, use the house
+against them, and survive three waves. The pistol is the last resort: you start with nine rounds.
 
 ## Play it now
-Double-click `Builds/Windows/FreelanceDev.exe`. One job takes 1 to 2 minutes, the whole day roughly 5 to 8.
+Double-click `Builds/Windows/DevHunt.exe`. A full night takes about 6 minutes. Headphones help a lot.
 
 ## Controls
-- **WASD + mouse**: walk and look around
-- **E**: sit down, make a coffee, take the coffee, switch the radio
-- **Any letter key**: write code while you sit at the desk (the game picks the right letters)
-- **Click a line, or press Enter**: go to a bug (red squiggle), then type a few letters to fix it
-- **F5** run the tests, **F8** ship the work (or use the buttons on the screen)
-- **Mouse wheel**: scroll the file. **Tab**: stand up. **Esc**: pause
+- **E**: sit at the computer, use doors, take ammo
+- **At the computer**: any letters decrypt the ledger. **F1** ledger, **F2** cameras and machines (keys **1 to 7**), **F3** opens an alert
+- **Tab**: switch the screen off and stand up
+- **WASD + mouse**: move and look. **Shift** runs, **C** crouches, **F** is the torch
+- **Right mouse** aims, **left mouse** shoots, **R** reloads. **Esc** pauses
 
-Tip: typing gets slower when Focus is below half. A coffee fills it up again, but the client's clock keeps running.
+## Tips
+- Two body shots or one head shot stop a gunman. Search him for one more round.
+- Four hits from machines while he is still outside, and he gives up and leaves. Watch the battery.
+- Someone inside? Switch off the lights (7), press Tab, and crouch in a dark corner.
+- Ledger part 1 opens the bread tin in the kitchen: four more rounds.
 
 ## Open it in Unity
-1. Open Unity Hub, choose **Add > Add project from disk**, and pick this folder (`1-freelance-dev`).
+1. Open Unity Hub, choose **Add > Add project from disk**, and pick this folder (`1-dev-hunt`).
 2. Open the project, then double-click `Assets/Scenes/Main` in the Project window.
 3. Press the Play button at the top.
 
 ## Three easy numbers to change
-Click the **Game** object in the Hierarchy and look at **Game Manager** in the Inspector:
-- **Characters Per Key** (2.5): how much code one key press writes. Try 5 for a power fantasy.
-- **Focus Per Key** (0.2): how quickly you get tired. Try 0.5 to need a lot of coffee.
-- **Contracts > Element 0 > Pay** (140): what the first job pays. You can rewrite the code and the texts there too.
+- **Game** object, **Night Director > Seconds Between Waves** (24): more or less time to breathe.
+- **Game** object, **House > Machines**: the battery **Cost** of each machine. Half the costs make an easy night.
+- **Gunman template** object (switched off, every gunman is a copy of it), **Gunman > Damage** (34): three hits kill you. Try 20.
 
 ## Good to know
-- The menu **Prototype > Rebuild Scene** makes the whole scene again from code. It replaces `Main.unity`,
-  so anything you changed by hand in the scene is lost.
-- The menu **Prototype > Build Windows Player** makes a new exe.
-- The game's code is in `Assets/Scripts`. Start with `GameManager.cs`.
+- **Prototype > Rebuild Scene** makes the scene again from code and replaces changes you made by hand in `Main.unity`.
+- **Prototype > Build Windows Player** makes a new exe. The code is in `Assets/Scripts`; start with `NightDirector.cs`.

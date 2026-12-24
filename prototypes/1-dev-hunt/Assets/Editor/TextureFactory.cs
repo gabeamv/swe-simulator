@@ -132,23 +132,17 @@ public static class TextureFactory
 
     // ---------- outside ----------
 
-    public static Texture2D Sky() => Paint("Sky", 4096, 2048, (u, v) =>
+    /// <summary>A rainy night: heavy cloud, and a paler patch where the moon is behind it.</summary>
+    public static Texture2D Sky() => Paint("Sky", 2048, 1024, (u, v) =>
     {
         float up = (v - 0.5f) * 2;
-        Color c = Color.Lerp(new Color(1f, 0.86f, 0.68f), new Color(0.50f, 0.69f, 0.88f), Mathf.Pow(Mathf.Clamp01(up * 2.2f), 0.55f));
-        c = Color.Lerp(c, new Color(0.24f, 0.46f, 0.74f), Mathf.Clamp01(up * 1.1f));
-        if (up > 0.02f)
-        {
-            // Two samples blended so the picture joins up behind you.
-            float x = u * 9, y = 0.9f / (up + 0.25f), k = Mathf.Clamp01((u - 0.85f) / 0.15f);
-            float cloud = Mathf.Lerp(Fbm(x, y * 2.4f, 5), Fbm(x - 9, y * 2.4f, 5), k);
-            float a = Mathf.SmoothStep(0, 1, (cloud - 0.50f) / 0.2f) * Mathf.Clamp01(up * 8) * 0.85f;
-            c = Color.Lerp(c, new Color(1f, 0.95f, 0.88f), a);
-        }
-        // Soft blue hills along the horizon.
-        float hills = 0.015f + 0.04f * Mathf.PerlinNoise(Mathf.PingPong(u * 2, 1) * 7, 4.2f) + 0.012f * Mathf.PerlinNoise(Mathf.PingPong(u * 2, 1) * 40, 1);
-        Color hill = Color.Lerp(new Color(0.52f, 0.60f, 0.40f), new Color(0.70f, 0.74f, 0.66f), Mathf.Clamp01(up / hills));
-        c = Color.Lerp(hill, c, Mathf.Clamp01((up - hills) / 0.003f + 0.5f));
+        Color c = Color.Lerp(new Color(0.105f, 0.130f, 0.165f), new Color(0.035f, 0.048f, 0.075f), Mathf.Pow(Mathf.Clamp01(up * 1.6f), 0.6f));
+        // Two samples blended so the picture joins up behind you.
+        float x = u * 7, y = 0.9f / (Mathf.Max(up, 0) + 0.25f), k = Mathf.Clamp01((u - 0.85f) / 0.15f);
+        float cloud = Mathf.Lerp(Fbm(x, y * 2f, 5), Fbm(x - 7, y * 2f, 5), k);
+        float glow = Mathf.Exp(-(Mathf.Pow((u - 0.70f) * 9, 2) + Mathf.Pow((up - 0.42f) * 4, 2)));
+        c *= 0.6f + cloud * 0.9f;
+        c += new Color(0.20f, 0.25f, 0.32f) * glow * (0.35f + cloud);
         return Opaque(c);
     }, i => { i.wrapMode = TextureWrapMode.Repeat; i.mipmapEnabled = false; });
 
@@ -217,17 +211,12 @@ public static class TextureFactory
     });
     public static Sprite Square() => SpriteFrom("Square", 8, 0, (u, v) => 1f);
     public static Sprite Circle() => SpriteFrom("Circle", 64, 0, (u, v) => 31f - new Vector2(u - 0.5f, v - 0.5f).magnitude * 64);
-    public static Sprite Star() => SpriteFrom("Star", 128, 0, (u, v) =>
+    /// <summary>Clear in the middle, solid at the edges of the screen. Tinted red when the player is hurt.</summary>
+    public static Sprite DarkEdges() => SpriteFrom("DarkEdges", 256, 0, (u, v) =>
     {
-        float x = u - 0.5f, y = v - 0.47f, a = Mathf.Repeat(Mathf.Atan2(x, y), Mathf.PI * 0.4f) - Mathf.PI * 0.2f;
-        a = Mathf.PI * 0.2f - Mathf.Abs(a);
-        Vector2 p = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * new Vector2(x, y).magnitude, tip = new Vector2(0, 0.49f), dip = new Vector2(Mathf.Sin(Mathf.PI * 0.2f), Mathf.Cos(Mathf.PI * 0.2f)) * 0.23f;
-        Vector2 e = dip - tip, normal = new Vector2(-e.y, e.x).normalized;
-        return Vector2.Dot(p - tip, normal) * Mathf.Sign(Vector2.Dot(-tip, normal)) * 128 + 0.5f;
+        float x = (u - 0.5f) * 2, y = (v - 0.5f) * 2;
+        return Mathf.SmoothStep(0, 1, (Mathf.Sqrt(x * x + y * y) - 0.55f) / 0.85f);
     });
-    public static Texture2D Squiggle() => Paint("Squiggle", 64, 32, (u, v) =>
-        new Color(1, 1, 1, Mathf.Clamp01(5.5f - Mathf.Abs(v - 0.5f - 0.28f * Mathf.Sin(u * Mathf.PI * 2)) * 32 * 0.72f)),
-        i => { i.wrapMode = TextureWrapMode.Repeat; i.alphaIsTransparency = true; i.textureCompression = TextureImporterCompression.Uncompressed; });
     public static Texture2D SoftDot() => Paint("SoftDot", 64, 64, (u, v) =>
         new Color(1, 1, 1, Mathf.Pow(Mathf.Clamp01(1 - new Vector2(u - 0.5f, v - 0.5f).magnitude * 2), 2)), i => i.alphaIsTransparency = true);
 }

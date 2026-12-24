@@ -8,7 +8,7 @@ public static class BuildTools
     [MenuItem("Prototype/Build Windows Player")]
     public static bool BuildWindows()
     {
-        PlayerSettings.productName = "FreelanceDev";
+        PlayerSettings.productName = "Dev Hunt";
         PlayerSettings.companyName = "Prototypes";
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth = 1600;
@@ -18,7 +18,7 @@ public static class BuildTools
         BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
             scenes = new[] { "Assets/Scenes/Main.unity" },
-            locationPathName = "Builds/Windows/FreelanceDev.exe",
+            locationPathName = "Builds/Windows/DevHunt.exe",
             target = BuildTarget.StandaloneWindows64
         });
         Debug.Log("Build " + report.summary.result + ", errors: " + report.summary.totalErrors);

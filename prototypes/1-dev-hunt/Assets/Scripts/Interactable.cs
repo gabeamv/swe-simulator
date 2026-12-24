@@ -1,6 +1,6 @@
 using UnityEngine;
 
-/// <summary>Anything in the room the player can use with E.</summary>
+/// <summary>Anything in the house the player can use with E.</summary>
 public abstract class Interactable : MonoBehaviour
 {
     [Tooltip("The spot the player has to look at.")]

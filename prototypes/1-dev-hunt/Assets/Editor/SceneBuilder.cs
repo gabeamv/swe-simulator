@@ -13,7 +13,7 @@ using UnityEngine.TextCore.LowLevel;
 /// <summary>
 /// Builds the whole scene from code: menu Prototype > Rebuild Scene.
 /// WARNING: rebuilding replaces Assets/Scenes/Main.unity, so changes made by hand in the scene are lost.
-/// This file holds the shared helpers and the overall order. See SceneBuilder.Room.cs and SceneBuilder.Screens.cs for the content.
+/// This file holds the shared helpers and the overall order. The other SceneBuilder files hold the content: Office, House, Outside, People, Screens.
 /// </summary>
 public static partial class SceneBuilder
 {
@@ -21,8 +21,7 @@ public static partial class SceneBuilder
 
     static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
     static TMP_FontAsset codeFont, uiFont, uiBold;
-    static Sprite panelSprite, squareSprite, circleSprite, starSprite;
-    static Texture2D squiggle;
+    static Sprite panelSprite, squareSprite, circleSprite, edgeSprite;
 
     [MenuItem("Prototype/Rebuild Scene")]
     public static void Rebuild()
@@ -31,7 +30,8 @@ public static partial class SceneBuilder
         foreach (string f in new[] { "Textures", "Materials", "Fonts" }) Directory.CreateDirectory("Assets/Generated/" + f);
         AssetDatabase.Refresh();
         MeshFactory.Begin("Assets/Generated/Meshes.asset");
-        mats.Clear();
+        mats.Clear(); lamps.Clear(); bulbs.Clear();
+        NameLayers();
 
         MakeFonts();
         MakeMaterials();
@@ -44,6 +44,18 @@ public static partial class SceneBuilder
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         AssetDatabase.SaveAssets();
         Debug.Log("Prototype scene rebuilt.");
+    }
+
+    // Gives our layer numbers a readable name in the Inspector.
+    static void NameLayers()
+    {
+        var tags = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+        SerializedProperty layers = tags.FindProperty("layers");
+        layers.GetArrayElementAtIndex(GunmanLayer).stringValue = "Gunman";
+        layers.GetArrayElementAtIndex(DoorLayer).stringValue = "Doors";
+        layers.GetArrayElementAtIndex(PlayerWallLayer).stringValue = "Player Wall";
+        layers.GetArrayElementAtIndex(CameraLookLayer).stringValue = "Camera Look";
+        tags.ApplyModifiedPropertiesWithoutUndo();
     }
 
     // ---------- fonts ----------
@@ -120,7 +132,11 @@ public static partial class SceneBuilder
         Mat("Walnut", Color.white, 0.42f, 0, walnut, new Vector2(1f, 1.6f));
         Mat("Oak", Color.white, 0.35f, 0, oak, new Vector2(1f, 1.6f));
         Mat("Rug", Color.white, 0.02f, 0, TextureFactory.Rug(), null, fabricN, 0.8f);
-        Mat("Curtain", Hex("#f3e6cd"), 0.05f, 0, fabric, Vector2.one * 3, fabricN, 0.4f, new Color(0.26f, 0.19f, 0.11f), true);
+        Mat("Curtain", Hex("#8d8472"), 0.05f, 0, fabric, Vector2.one * 3, fabricN, 0.4f, null, true); Mat("CurtainDark", Hex("#5a3b36"), 0.05f, 0, fabric, Vector2.one * 3, fabricN, 0.4f, null, true);
+        Mat("WallHall", Hex("#b9b29b"), 0.08f, 0, plaster, Vector2.one * 0.7f, plasterN, 0.14f); Mat("WallLiving", Hex("#8fa0a3"), 0.08f, 0, plaster, Vector2.one * 0.7f, plasterN, 0.14f);
+        Mat("Siding", Hex("#8b9495"), 0.15f, 0, plaster, Vector2.one, null); Mat("DoorPaint", Hex("#3f5a57"), 0.4f); Mat("Kitchen", Hex("#6f837b"), 0.35f); Mat("Sofa", Hex("#54606b"), 0.08f, 0, fabric, Vector2.one * 5, fabricN, 0.7f); Mat("Runner", Hex("#6b3f36"), 0.03f, 0, fabric, Vector2.one * 6, fabricN, 0.8f);
+        Mat("Stone", Hex("#7c7d7a"), 0.45f, 0, plaster, Vector2.one * 2, plasterN, 1.2f); Mat("Road", Hex("#33363a"), 0.62f, 0, plaster, Vector2.one, plasterN, 1.5f); Mat("FenceWood", Hex("#6a5a48"), 0.2f, 0, oak, Vector2.one); Mat("CarPaint", Hex("#14171c"), 0.85f, 0.3f); Mat("ScreenOff", Hex("#08090a"), 0.88f);
+        Mat("GangCoat", Hex("#30333a"), 0.3f, 0, fabric, Vector2.one * 5, fabricN, 0.7f); Mat("GangTrousers", Hex("#26272c"), 0.12f, 0, fabric, Vector2.one * 5, fabricN, 0.6f); Mat("Mask", Hex("#ddd6c6"), 0.35f); Mat("Skin", Hex("#b98767"), 0.35f); Mat("GunMetal", Hex("#3b3e42"), 0.6f, 0.7f);
         Mat("ChairFabric", Hex("#56655f"), 0.08f, 0, fabric, Vector2.one * 5, fabricN, 0.7f);
         Mat("Armchair", Hex("#b8673c"), 0.08f, 0, fabric, Vector2.one * 4, fabricN, 0.7f);
         Mat("Cushion", Hex("#e3cfa4"), 0.05f, 0, fabric, Vector2.one * 5, fabricN, 0.7f);
@@ -140,11 +156,9 @@ public static partial class SceneBuilder
         Mat("Paper", Hex("#f6efdd"), 0.05f);
         Mat("NoteYellow", Hex("#f2d368"), 0.05f); Mat("NotePink", Hex("#e79a8f"), 0.05f); Mat("NoteBlue", Hex("#9cc4cf"), 0.05f);
         Mat("Cork", Hex("#bf9160"), 0.05f, 0, plaster, Vector2.one * 3, plasterN, 1.5f);
-        Mat("CapLight", Hex("#d9d5ca"), 0.3f); Mat("CapGrey", Hex("#a9a89f"), 0.3f); Mat("BoardGrey", Hex("#bdb9ad"), 0.35f);
         Mat("CapCream", Hex("#f1e6cc"), 0.42f); Mat("CapGreen", Hex("#4f8a78"), 0.42f); Mat("CapOrange", Hex("#e07a3c"), 0.42f); Mat("BoardWood", Color.white, 0.5f, 0, walnut, new Vector2(2, 4));
-        Mat("Shade", Hex("#f7dfb2"), 0.05f, 0, fabric, Vector2.one * 4, null, 1, new Color(1.25f, 0.72f, 0.34f), true);
-        Mat("Bulb", Color.white, 0.1f, 0, null, null, null, 1, new Color(5f, 3.4f, 1.9f));
-        Mat("LedIdle", Hex("#335544"), 0.5f, 0, null, null, null, 1, new Color(0.15f, 0.5f, 0.25f));
+        Mat("Shade", Hex("#f7dfb2"), 0.05f, 0, fabric, Vector2.one * 4, null, 1, new Color(1.9f, 1.0f, 0.42f), true); Mat("ShadeOff", Hex("#9c8f78"), 0.05f, 0, fabric, Vector2.one * 4, null, 1, null, true);
+        Mat("Bulb", Color.white, 0.1f, 0, null, null, null, 1, new Color(5f, 3.4f, 1.9f)); Mat("StreetGlow", Color.white, 0.1f, 0, null, null, null, 1, new Color(9f, 4.6f, 1.6f)); Mat("TorchGlow", Color.white, 0.1f, 0, null, null, null, 1, new Color(14f, 15f, 17f)); Mat("LedDead", Hex("#552222"), 0.5f, 0, null, null, null, 1, new Color(3.2f, 0.25f, 0.15f)); Mat("SightDot", Color.white, 0.2f, 0, null, null, null, 1, new Color(0.9f, 1.3f, 0.7f));
         Mat("LedBusy", Hex("#665533"), 0.5f, 0, null, null, null, 1, new Color(3f, 1.4f, 0.2f));
         Mat("LedReady", Hex("#337744"), 0.5f, 0, null, null, null, 1, new Color(0.4f, 3f, 0.8f));
         string[] books = { "#7c2f28", "#2f4f5c", "#c79a4a", "#48613f", "#d8ccb0", "#8a4f2d", "#3a3550", "#b9593a" };
@@ -153,34 +167,36 @@ public static partial class SceneBuilder
 
         Texture2D house = TextureFactory.Greens("LeafHouse", Hex("#1f3d22"), Hex("#6f9c4e")), tree = TextureFactory.Greens("LeafTree", Hex("#2c4a1a"), Hex("#9cb548")), hedge = TextureFactory.Greens("LeafHedge", Hex("#1d3a1a"), Hex("#648c3a")), grass = TextureFactory.Greens("LeafGrass", Hex("#2f5316"), Hex("#93b545"));
         Mat("PlantLeaf", Color.white, 0.4f, 0, house, null, null, 1, null, true);
-        Mat("TreeLeaf", Color.white, 0.1f, 0, tree, null, null, 1, new Color(0.09f, 0.12f, 0.025f), true);
-        Mat("HedgeLeaf", Color.white, 0.1f, 0, hedge, null, null, 1, new Color(0.045f, 0.07f, 0.02f), true);
-        Mat("Grass", Color.white, 0.1f, 0, grass, null, null, 1, new Color(0.05f, 0.075f, 0.01f), true);
-        Mat("Blossom", Hex("#f2b9a6"), 0.1f, 0, null, null, null, 1, null, true); Mat("BlossomGold", Hex("#f0c04a"), 0.1f, 0, null, null, null, 1, null, true);
-        Mat("Lawn", Color.white, 0.02f, 0, TextureFactory.Lawn());
+        Mat("TreeLeaf", Hex("#a8b8a8"), 0.25f, 0, tree, null, null, 1, null, true);
+        Mat("HedgeLeaf", Hex("#a8b8a8"), 0.25f, 0, hedge, null, null, 1, null, true);
+        Mat("Grass", Hex("#8c9c8c"), 0.2f, 0, grass, null, null, 1, null, true);
+        Mat("Lawn", Hex("#7c877c"), 0.25f, 0, TextureFactory.Lawn());
         Mat("Bark", Hex("#5f4a37"), 0.05f, 0, plaster, Vector2.one * 4, plasterN, 2);
-        Mat("ShedWood", Hex("#b4cdcb"), 0.1f, 0, plaster, new Vector2(1, 2), null, 1, new Color(0.05f, 0.075f, 0.075f)); Mat("HedgeCore", Hex("#2b4a22"), 0.02f, 0, plaster, Vector2.one, null, 1, new Color(0.018f, 0.035f, 0.01f)); Mat("Roof", Hex("#6b4a3e"), 0.1f, 0, plaster, Vector2.one * 3, plasterN, 1.5f);
+        Mat("ShedWood", Hex("#b4cdcb"), 0.1f, 0, plaster, new Vector2(1, 2)); Mat("HedgeCore", Hex("#2b4a22"), 0.02f, 0, plaster, Vector2.one); Mat("Roof", Hex("#6b4a3e"), 0.1f, 0, plaster, Vector2.one * 3, plasterN, 1.5f);
 
         var sky = new Material(Shader.Find("Skybox/Panoramic")) { name = "Sky" };
         sky.SetTexture("_MainTex", TextureFactory.Sky());
-        sky.SetFloat("_Exposure", 1.25f);
+        sky.SetFloat("_Exposure", 1f);
         Keep(sky);
 
         Texture2D dot = TextureFactory.SoftDot();
-        Keep(Particle("Dust", dot, new Color(1f, 0.9f, 0.7f, 0.5f)));
-        Keep(Particle("Steam", dot, new Color(1f, 1f, 1f, 0.05f)));
+        Keep(Particle("Dust", dot, new Color(0.35f, 0.33f, 0.30f, 0.6f)));
+        Keep(Particle("Rain", dot, new Color(0.42f, 0.52f, 0.66f, 0.34f)));
+        Keep(Particle("Flash", dot, new Color(9f, 5.5f, 2.2f, 1f)));
+        Keep(Particle("BulletHole", dot, new Color(0.01f, 0.01f, 0.01f, 1f)));
+        var glass = Particle("Glass", null, new Color(0.35f, 0.45f, 0.55f, 0.10f));
+        Keep(glass);
 
         panelSprite = TextureFactory.RoundedPanel();
         squareSprite = TextureFactory.Square();
         circleSprite = TextureFactory.Circle();
-        starSprite = TextureFactory.Star();
-        squiggle = TextureFactory.Squiggle();
+        edgeSprite = TextureFactory.DarkEdges();
     }
 
     static Material Particle(string name, Texture2D dot, Color color)
     {
         var m = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit")) { name = name };
-        m.SetTexture("_BaseMap", dot);
+        if (dot != null) m.SetTexture("_BaseMap", dot);
         m.SetColor("_BaseColor", color);
         m.SetFloat("_Surface", 1);
         m.SetFloat("_ZWrite", 0);
@@ -196,7 +212,8 @@ public static partial class SceneBuilder
     {
         var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/PC_RPAsset.asset");
         asset.msaaSampleCount = 4;
-        asset.shadowDistance = 28f;
+        asset.shadowDistance = 30f;
+        asset.additionalLightsShadowmapResolution = 4096;
         asset.mainLightShadowmapResolution = 4096;
         asset.supportsCameraOpaqueTexture = false;
         EditorUtility.SetDirty(asset);
@@ -263,53 +280,72 @@ public static partial class SceneBuilder
     // ---------- everything, in order ----------
 
     static Transform room;
+    static GameObject system;
     static GameManager game;
     static GameAudio sound;
     static PlayerController player;
-    static CoffeeMachine coffee;
     static DeskSeat seat;
-    static Radio radio;
-    static Volume tiredVolume, deskVolume;
 
     static void BuildAll()
     {
-        room = Group("Room", null, Vector3.zero);
-        var system = new GameObject("Game");
+        room = Group("House", null, Vector3.zero);
+        system = new GameObject("Game");
         game = system.AddComponent<GameManager>();
-        game.contracts = ContractLibrary.CreateDefaults();
         sound = system.AddComponent<GameAudio>();
+        sound.game = game;
         game.sound = sound;
 
         BuildPlayer();
         BuildShell();
+        BuildDoors();
         BuildLight();
-        BuildGarden();
         BuildDesk();
-        BuildFurniture();
-        BuildCoffeeCorner();
+        BuildOfficeFurniture();
+        BuildHall();
+        BuildLiving();
+        BuildOutside();
+        BuildCameras();
         BuildLook();
-        EditorScreen editor = BuildMonitorScreen(out DesktopScreen desktop);
-        BugWatchScreen bugWatch = BuildSecondScreen(editor);
-        Hud hud = BuildHud();
+        game.pistol = BuildPistol();
+        Gunman template = BuildGunman();
+        BuildNight(template);
+        game.computer = BuildMonitorScreen();
+        game.computer.messages = BuildMessagesScreen();
+        game.hud = BuildHud();
+        game.computer.game = game;
 
-        var typing = system.AddComponent<TypingInput>();
-        typing.game = game; typing.editor = editor;
-        player.interactables = new Interactable[] { seat, coffee, radio };
-        player.coffee = coffee;
+        house.lamps = lamps.ToArray(); house.lampShades = bulbs.ToArray(); house.shadeOn = M("Shade"); house.shadeOff = M("ShadeOff");
+        sound.creakSpeaker = Speaker(room, V(0, 2.4f, 0), 1.2f, 14);
+        player.interactables = new List<Interactable> { seat, officeDoor, frontDoor, backDoor, tin };
 
         var events = new GameObject("EventSystem").AddComponent<EventSystem>();
         events.sendNavigationEvents = false;           // otherwise Enter would press the last clicked button again
         events.gameObject.AddComponent<InputSystemUIInputModule>();
 
         var robot = new GameObject("AutoPlayer (test only)").AddComponent<AutoPlayer>();
-        robot.game = game; robot.hud = hud; robot.desktop = desktop; robot.editor = editor; robot.bugWatch = bugWatch;
-        robot.coffee = coffee; robot.seat = seat; robot.radio = radio;
+        robot.game = game;
+    }
+
+    // The timetable of the night. After building, it can be changed on the Game object under Night Director.
+    static void BuildNight(Gunman template)
+    {
+        var n = system.AddComponent<NightDirector>();
+        game.night = n;
+        n.game = game; n.gunmanTemplate = template; n.tin = tin;
+        NightDirector.Arrival A(EntryKind e, float t) => new NightDirector.Arrival { entry = e, afterSeconds = t };
+        NightDirector.TaskEvent T(TaskKind k, float t, EntryKind d = EntryKind.FrontDoor) => new NightDirector.TaskEvent { task = k, afterSeconds = t, door = d };
+        n.waves = new[]
+        {
+            new NightDirector.Wave { warning = "WAVE 1  A car stopped outside.", gunmen = new[] { A(EntryKind.FrontDoor, 2) }, trouble = new[] { T(TaskKind.Trace, 12) } },
+            new NightDirector.Wave { warning = "WAVE 2  Two of them, splitting up.", gunmen = new[] { A(EntryKind.BackDoor, 2), A(EntryKind.FrontDoor, 26) }, trouble = new[] { T(TaskKind.Lock, 8, EntryKind.BackDoor), T(TaskKind.Breaker, 40) } },
+            new NightDirector.Wave { warning = "WAVE 3  They are coming from every side.", gunmen = new[] { A(EntryKind.LivingWindow, 2), A(EntryKind.FrontDoor, 24), A(EntryKind.BackDoor, 40) }, trouble = new[] { T(TaskKind.Trace, 10), T(TaskKind.Breaker, 32), T(TaskKind.Lock, 52, EntryKind.FrontDoor) } }
+        };
     }
 
     static void BuildPlayer()
     {
-        var go = new GameObject("Player");
-        go.transform.SetPositionAndRotation(V(0.75f, 0, -1.45f), Quaternion.Euler(0, -17, 0));
+        var go = new GameObject("Player") { layer = 2 };     // "Ignore Raycast": the floor map must not see the player as furniture
+        go.transform.SetPositionAndRotation(V(-0.75f, 0, -1.5f), Quaternion.Euler(0, 16, 0));
         var body = go.AddComponent<CharacterController>();
         body.height = 1.7f; body.radius = 0.22f; body.center = V(0, 0.87f, 0); body.stepOffset = 0.1f;
         player = go.AddComponent<PlayerController>();
@@ -318,7 +354,7 @@ public static partial class SceneBuilder
 
         var cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
         cam.transform.SetPositionAndRotation(go.transform.position + Vector3.up * 1.62f, go.transform.rotation);
-        cam.nearClipPlane = 0.03f; cam.farClipPlane = 300; cam.fieldOfView = 62;
+        cam.nearClipPlane = 0.03f; cam.farClipPlane = 120; cam.fieldOfView = 62;
         cam.gameObject.AddComponent<AudioListener>();
         var data = cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
         data.renderPostProcessing = true;
@@ -331,41 +367,29 @@ public static partial class SceneBuilder
     static void BuildLight()
     {
         Transform lights = Group("Lights", null, Vector3.zero);
-        Light sun = Lamp("Sun", lights, V(0, 5, 0), LightType.Directional, new Color(1f, 0.80f, 0.55f), 4.2f, 10, true);
-        sun.transform.rotation = Quaternion.LookRotation(V(0.42f, -0.48f, -0.77f));
-        sun.shadowStrength = 1f;
-        RenderSettings.sun = sun;
-
-        // Cheap stand-ins for daylight bouncing around the room.
-        Light window = Lamp("Window daylight", lights, V(-0.1f, 1.75f, 2.15f), LightType.Spot, new Color(0.92f, 0.93f, 1f), 9f, 7);
-        window.transform.rotation = Quaternion.LookRotation(V(0, -0.35f, -1)); window.spotAngle = 150; window.innerSpotAngle = 60;
-        Lamp("Sun bounce", lights, V(0.5f, 0.45f, 0.2f), LightType.Point, new Color(1f, 0.74f, 0.48f), 1.5f, 4.5f);
-        Lamp("Ceiling bounce", lights, V(0.3f, 1.5f, -0.9f), LightType.Point, new Color(1f, 0.90f, 0.78f), 0.9f, 5f);
+        // The moon stands over the garden and shines in through the office window.
+        Light moon = Lamp("Moon", lights, V(0, 5, 0), LightType.Directional, new Color(0.56f, 0.70f, 1f), 0.75f, 10, true);
+        moon.transform.rotation = Quaternion.LookRotation(V(0.38f, -0.62f, -0.70f));
+        RenderSettings.sun = moon;
+        var weather = system.AddComponent<Weather>();
+        weather.game = game; weather.moon = moon;
 
         RenderSettings.skybox = M("Sky");
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.66f, 0.66f, 0.68f);
-        RenderSettings.ambientEquatorColor = new Color(0.60f, 0.56f, 0.50f);
-        RenderSettings.ambientGroundColor = new Color(0.42f, 0.34f, 0.26f);
-        RenderSettings.fog = false;
+        RenderSettings.ambientSkyColor = new Color(0.130f, 0.165f, 0.235f);
+        RenderSettings.ambientEquatorColor = new Color(0.100f, 0.120f, 0.165f);
+        RenderSettings.ambientGroundColor = new Color(0.065f, 0.068f, 0.080f);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogDensity = 0.035f;
+        RenderSettings.fogColor = new Color(0.030f, 0.040f, 0.056f);
 
-        var probe = Group("Reflections", lights, V(0, 1.4f, 0)).gameObject.AddComponent<ReflectionProbe>();
+        var probe = Group("Reflections", lights, V(2.7f, 1.4f, -0.9f)).gameObject.AddComponent<ReflectionProbe>();
         probe.mode = ReflectionProbeMode.Realtime;
         probe.refreshMode = ReflectionProbeRefreshMode.OnAwake;
-        probe.boxProjection = true;
-        probe.size = V(5.2f, 2.8f, 4.8f);
-        probe.resolution = 256;
-        probe.intensity = 0.8f;
-
-        // Dust in the sunlight.
-        var dust = Group("Dust", lights, V(0.3f, 1.2f, 0.0f)).gameObject.AddComponent<ParticleSystem>();
-        var main = dust.main;
-        main.startLifetime = 9f; main.startSpeed = 0.015f; main.startSize = new ParticleSystem.MinMaxCurve(0.003f, 0.007f); main.maxParticles = 120; main.prewarm = true;
-        var emission = dust.emission; emission.rateOverTime = 11;
-        var shape = dust.shape; shape.shapeType = ParticleSystemShapeType.Box; shape.scale = V(2.6f, 1.6f, 1.9f);
-        var noise = dust.noise; noise.enabled = true; noise.strength = 0.03f; noise.frequency = 0.4f;
-        FadeInOut(dust, 0.7f);
-        dust.GetComponent<ParticleSystemRenderer>().sharedMaterial = M("Dust");
+        probe.size = V(11f, 2.8f, 6.6f);
+        probe.resolution = 128;
+        probe.intensity = 0.6f;
     }
 
     static void FadeInOut(ParticleSystem p, float alpha)
@@ -373,22 +397,8 @@ public static partial class SceneBuilder
         var over = p.colorOverLifetime;
         over.enabled = true;
         var g = new Gradient();
-        g.SetKeys(new[] { new GradientColorKey(Color.white, 0) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(alpha, 0.3f), new GradientAlphaKey(0, 1) });
+        g.SetKeys(new[] { new GradientColorKey(Color.white, 0) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(alpha, 0.15f), new GradientAlphaKey(0, 1) });
         over.color = g;
-    }
-
-    static void Steam(Transform parent, Vector3 pos)
-    {
-        var p = Group("Steam", parent, pos).gameObject.AddComponent<ParticleSystem>();
-        p.transform.localRotation = Quaternion.Euler(-90, 0, 0);
-        var main = p.main;
-        main.startLifetime = 2.2f; main.startSpeed = 0.05f; main.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.05f); main.maxParticles = 40;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        var emission = p.emission; emission.rateOverTime = 9;
-        var shape = p.shape; shape.shapeType = ParticleSystemShapeType.Cone; shape.angle = 6; shape.radius = 0.018f;
-        var size = p.sizeOverLifetime; size.enabled = true; size.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, 0.5f, 1, 2f));
-        FadeInOut(p, 1f);
-        p.GetComponent<ParticleSystemRenderer>().sharedMaterial = M("Steam");
     }
 
     static T Add<T>(VolumeProfile p) where T : VolumeComponent
@@ -412,17 +422,19 @@ public static partial class SceneBuilder
     {
         MakeVolume("Look", 0, 1, out VolumeProfile look);
         Add<Tonemapping>(look).mode.Override(TonemappingMode.ACES);
-        var bloom = Add<Bloom>(look); bloom.threshold.Override(1.15f); bloom.intensity.Override(0.28f); bloom.scatter.Override(0.62f);
-        var color = Add<ColorAdjustments>(look); color.postExposure.Override(0.25f); color.contrast.Override(6f); color.saturation.Override(6f);
-        var white = Add<WhiteBalance>(look); white.temperature.Override(3f);
-        var vig = Add<Vignette>(look); vig.intensity.Override(0.18f); vig.smoothness.Override(0.5f);
+        var bloom = Add<Bloom>(look); bloom.threshold.Override(1.05f); bloom.intensity.Override(0.45f); bloom.scatter.Override(0.68f);
+        var color = Add<ColorAdjustments>(look); color.postExposure.Override(0.55f); color.contrast.Override(4f); color.saturation.Override(-14f);
+        // Lifts only the darkest greys, so walls and door frames stay visible in the gloom.
+        var gamma = Add<LiftGammaGain>(look); gamma.gamma.Override(new Vector4(0.96f, 1f, 1.06f, 0.10f));
+        var vig = Add<Vignette>(look); vig.intensity.Override(0.27f); vig.smoothness.Override(0.5f);
+        var grain = Add<FilmGrain>(look); grain.type.Override(FilmGrainLookup.Thin2); grain.intensity.Override(0.22f); grain.response.Override(0.7f);
 
-        // Blurs the garden softly while you sit at the screen.
-        deskVolume = MakeVolume("Look at desk", 1, 0, out VolumeProfile desk);
-        var dof = Add<DepthOfField>(desk); dof.mode.Override(DepthOfFieldMode.Gaussian); dof.gaussianStart.Override(1.7f); dof.gaussianEnd.Override(6f); dof.gaussianMaxRadius.Override(1f);
-
-        tiredVolume = MakeVolume("Look when tired", 2, 0, out VolumeProfile tired);
-        var tv = Add<Vignette>(tired); tv.intensity.Override(0.33f); tv.smoothness.Override(0.6f);
-        var tc = Add<ColorAdjustments>(tired); tc.saturation.Override(-45f); tc.postExposure.Override(0.3f);
+        // The security cameras have their own look: night vision, nearly without colour.
+        Volume cctvLook = MakeVolume("Look of the cameras", 0, 1, out VolumeProfile cams);
+        cctvLook.gameObject.layer = CameraLookLayer;
+        Add<Tonemapping>(cams).mode.Override(TonemappingMode.Neutral);
+        var cc = Add<ColorAdjustments>(cams); cc.postExposure.Override(2.4f); cc.contrast.Override(12f); cc.saturation.Override(-85f); cc.colorFilter.Override(new Color(0.80f, 1f, 0.88f));
+        var cg = Add<FilmGrain>(cams); cg.type.Override(FilmGrainLookup.Medium3); cg.intensity.Override(0.55f);
+        var cv = Add<Vignette>(cams); cv.intensity.Override(0.34f);
     }
 }
