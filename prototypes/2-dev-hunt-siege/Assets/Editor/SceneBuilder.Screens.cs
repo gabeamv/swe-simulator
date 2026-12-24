@@ -2,11 +2,10 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Everything flat: the desktop on the monitor, the bug watcher, the HUD and the menus.
+// Everything flat: the two computer screens, the HUD and the menus.
 // Positions are in pixels from the top-left corner of the parent, like in most paint programs.
 public static partial class SceneBuilder
 {
-    static readonly Color Ink = Hex("#36423f"), Panel = Hex("#475652"), PanelLight = Hex("#5b6c67"), Cream = Hex("#f3ead6"), Soft = Hex("#a9b5ac"), Amber = Hex("#ffc55c"), Leaf = Hex("#85d980");
 
     // ---------- helpers ----------
 
@@ -63,19 +62,6 @@ public static partial class SceneBuilder
         return b;
     }
 
-    static Image[] Stars(Transform parent, float x, float y, float size, float gap)
-    {
-        var stars = new Image[5];
-        for (int i = 0; i < 5; i++)
-        {
-            Image s = Fill("Star " + (i + 1), parent, x + size / 2 + i * (size + gap), y + size / 2, size, size, new Color(1, 1, 1, 0.12f));
-            s.rectTransform.pivot = Vector2.one * 0.5f;
-            s.sprite = starSprite;
-            stars[i] = s;
-        }
-        return stars;
-    }
-
     static RectTransform WorldScreen(string name, Transform parent, Vector3 pos, float width, float height, float metresWide, Color back)
     {
         var go = new GameObject(name, typeof(RectTransform));
@@ -93,245 +79,239 @@ public static partial class SceneBuilder
         return rect;
     }
 
-    // ---------- the main monitor, 1280 x 720 ----------
+    // ---------- the computer desk ----------
 
-    static EditorScreen BuildMonitorScreen(out DesktopScreen desktop)
+    static HouseScreen houseScreen;
+    static readonly Color Back = Hex("#0b1210"), Line = Hex("#17231f"), Text1 = Hex("#d9e8de"), Text2 = Hex("#8fb7a0"), Orange = Hex("#ffb05a");
+
+    static void BuildComputer()
     {
-        Transform monitor = GameObject.Find("Room/Desk/On the desk/Monitor").transform;
-        RectTransform s = WorldScreen("Screen", monitor, V(0, 0.285f, 0.0015f), 1280, 720, 0.762f, Ink);
-        desktop = s.gameObject.AddComponent<DesktopScreen>();
-        desktop.game = game;
+        Transform d = Group("Control desk", house, V(-3.7f, Cellar, -3.02f), 180);       // local +z points at the wall behind the monitors
+        Table2(d);
+        Transform left = Monitor(d, V(-0.345f, 1.09f, 0.10f), -9), right = Monitor(d, V(0.345f, 1.09f, 0.10f), 9);
 
-        // The bar along the top.
-        Fill("Top bar", s, 0, 0, 1280, 46, Hex("#28312f"));
-        Fill("Logo", s, 18, 15, 16, 16, Amber, 5);
-        Label("Name", s, 44, 0, 300, 46, "Homestead OS", 19, Cream, TextAlignmentOptions.Left, uiBold);
-        desktop.moneyText = Label("Money", s, 960, 0, 300, 46, "$0", 23, Leaf, TextAlignmentOptions.Right, uiBold);
-        desktop.keysText = Label("Keys", s, 300, 0, 780, 46, "", 17.5f, Hex("#c4cdc5"), TextAlignmentOptions.Left);
-        RectTransform tabs = Area("Tabs", s, 250, 0, 500, 46);
-        desktop.tabs = tabs.gameObject;
-        desktop.jobsTab = Push("Jobs tab", tabs, 0, 6, 130, 34, Color.white, "Job board", 18, Cream, out _);
-        desktop.gearTab = Push("Gear tab", tabs, 140, 6, 130, 34, Color.white, "Desk gear", 18, Cream, out _);
+        // Keyboard, mouse, mug, notes, radio scanner.
+        Box("Keyboard", d, V(-0.05f, 0.765f, -0.24f), V(0.44f, 0.022f, 0.14f), "SoftBlack", 0.006f);
+        for (int r = 0; r < 4; r++) for (int k = 0; k < 13; k++) Box("Key", d, V(-0.05f + (k - 6) * 0.032f, 0.781f, -0.195f - r * 0.031f), V(0.027f, 0.012f, 0.026f), (r * 13 + k) % 17 == 3 ? "Yellow" : "Grey", 0.003f);
+        Box("Mouse", d, V(0.31f, 0.772f, -0.25f), V(0.06f, 0.034f, 0.1f), "SoftBlack", 0.016f);
+        Cyl("Mug", d, V(-0.62f, 0.752f, -0.12f), 0.04f, 0.095f, "Red");
+        Box("Scanner", d, V(0.80f, 0.80f, 0.14f), V(0.2f, 0.10f, 0.14f), "GunMetal", 0.01f, V(0, 18, 0));
+        Put("Aerial", d, MeshFactory.Tube("aerial", 0.003f, 5, V(0.86f, 0.84f, 0.15f), V(0.92f, 1.36f, 0.17f)), "Steel", Vector3.zero);
+        Box("Notes", d, V(-0.45f, 0.754f, -0.27f), V(0.15f, 0.004f, 0.21f), "Paper", 0.001f, V(0, 12, 0));
 
-        desktop.jobPage = BuildJobPage(s, desktop);
-        EditorScreen editor = BuildEditorPage(s);
-        desktop.editorPage = editor.gameObject;
-        desktop.gearPage = BuildGearPage(s, desktop);
-        desktop.invoicePage = BuildInvoicePage(s, desktop);
-        desktop.dayPage = BuildDayPage(s, desktop);
+        // Chair.
+        Transform chair = Group("Desk chair", house, Vector3.zero);
+        Box("Seat", chair, V(0, 0.47f, 0), V(0.5f, 0.09f, 0.48f), "SoftBlack", 0.04f); Box("Back", chair, V(0, 0.82f, -0.25f), V(0.46f, 0.56f, 0.08f), "SoftBlack", 0.035f, V(-8, 0, 0));
+        Cyl("Post", chair, V(0, 0.08f, 0), 0.028f, 0.36f, "Steel");
+        for (int i = 0; i < 5; i++) Box("Foot", chair, Quaternion.Euler(0, i * 72, 0) * V(0, 0.07f, 0.16f), V(0.045f, 0.03f, 0.32f), "Black", 0.01f, V(0, i * 72, 0));
+        player.chair = chair;
+        player.chairTucked = Group("Chair tucked", d, V(0, 0, -0.62f)); player.chairPulledOut = Group("Chair pulled out", d, V(0.35f, 0, -0.95f), 28);
+        player.seatView = Group("Seat view", d, V(0.045f, 1.11f, -0.80f));
+        player.standSpot = Group("Stand spot", d, V(0, 0, -1.55f), 180);
+        chair.SetPositionAndRotation(player.chairPulledOut.position, player.chairPulledOut.rotation);
+        Transform seat = Group("Seat", d, V(0, 0.95f, -0.3f));
+        var s = seat.gameObject.AddComponent<DeskSeat>();
+        s.focusPoint = seat;
+        usable.Add(s);
+        player.interactables = usable.ToArray();
 
-        // In the editor only the job board shows; the game switches pages by itself.
-        desktop.editorPage.SetActive(false); desktop.gearPage.SetActive(false); desktop.invoicePage.SetActive(false); desktop.dayPage.SetActive(false);
-        return editor;
+        // The monitors are the main light in the room.
+        Light glow = Lamp("Monitor glow", d, V(0, 1.15f, -0.12f), LightType.Spot, new Color(0.62f, 0.95f, 0.82f), 6f, 6.5f, true);
+        glow.transform.localRotation = Quaternion.Euler(12, 180, 0); glow.spotAngle = 140; glow.innerSpotAngle = 50;
+        houseLights.Add(glow);
+        game.power.houseLights = houseLights.ToArray();
+        game.power.bulbs = bulbs.ToArray(); game.power.deadBulb = M("ScreenOff");
+        sound.computerSpeaker = Speaker(d, V(0.7f, 0.4f, 0), 7);
+
+        BuildTaskScreen(left);
+        BuildHouseScreen(right);
     }
 
-    static GameObject BuildJobPage(Transform s, DesktopScreen d)
+    static void Table2(Transform d)
     {
-        RectTransform p = Area("Job board page", s, 0, 46, 1280, 674);
-        Label("Heading", p, 60, 36, 900, 50, "Pick a job", 38, Cream, default, uiBold);
-        Label("Sub", p, 60, 88, 1100, 34, "Every client has a messy file. Tidy it, test it, ship it.", 22, Soft);
-        d.cards = new DesktopScreen.JobCard[3];
+        Box("Top", d, V(0, 0.73f, 0), V(1.9f, 0.04f, 0.8f), "PaleWood", 0.008f);
+        foreach (int x in new[] { -1, 1 }) { Box("Leg", d, V(x * 0.88f, 0.355f, 0), V(0.05f, 0.71f, 0.72f), "Trim"); }
+        Solid(d, V(0, 0.38f, 0), V(1.9f, 0.76f, 0.8f));
+        Box("Computer", d, V(0.62f, 0.24f, 0.1f), V(0.2f, 0.46f, 0.44f), "Black", 0.01f);
+        Put("Power light", d, MeshFactory.Box(V(0.01f, 0.01f, 0.006f), 0.002f), "LampOn", V(0.62f, 0.4f, -0.122f), default, false);
+    }
+
+    static Transform Monitor(Transform d, Vector3 pos, float turn)
+    {
+        Transform m = Group("Monitor", d, pos, turn);
+        Box("Case", m, V(0, 0, 0.028f), V(0.68f, 0.55f, 0.05f), "Black", 0.012f);
+        Box("Back", m, V(0, 0, 0.07f), V(0.4f, 0.32f, 0.06f), "Black", 0.02f);
+        Box("Neck", m, V(0, -0.27f, 0.07f), V(0.07f, 0.24f, 0.04f), "SoftBlack"); Box("Foot", m, V(0, -0.345f, 0.04f), V(0.28f, 0.018f, 0.2f), "SoftBlack", 0.008f);
+        return m;
+    }
+
+    static GameObject DeadScreen(Transform s)
+    {
+        Image i = Fill("No power", s, 0, 0, 1000, 800, Hex("#020303"));
+        Label("Text", i.transform, 0, 300, 1000, 200, "NO POWER\n<size=60%>running on the last of the battery\nrestart the generator: upstairs, utility room\nTab to stand up</size>", 46, Hex("#d8604c"), TextAlignmentOptions.Center, codeFont);
+        i.gameObject.SetActive(false);
+        return i.gameObject;
+    }
+
+    // ---------- left monitor: tools ----------
+
+    static void BuildTaskScreen(Transform monitor)
+    {
+        RectTransform root = WorldScreen("Tools screen", monitor, V(0, 0, 0.0015f), 1000, 800, 0.65f, Back);
+        var ts = root.gameObject.AddComponent<TaskScreen>();
+        ts.game = game; game.taskScreen = ts;
+        RectTransform s = Area("On", root, 0, 0, 1000, 800);
+        ts.liveScreen = s.gameObject; ts.deadScreen = DeadScreen(root);
+
+        Fill("Top bar", s, 0, 0, 1000, 58, Line);
+        Label("Name", s, 24, 0, 300, 58, "keep.sh", 30, Orange, TextAlignmentOptions.Left, codeFont);
+        ts.clockText = Label("Clock", s, 210, 0, 560, 58, "", 25, Text1, TextAlignmentOptions.Left, uiBold);
+        ts.readyButton = Push("Ready", s, 790, 8, 194, 42, Hex("#6d3a1c"), "Ready: attack now", 20, Text1, out _);
+
+        string[] names = { "SCRIPTS", "CAMERAS", "RADIO", "POWER" };
+        ts.tabs = new Button[4]; ts.tabLabels = new TextMeshProUGUI[4]; ts.pages = new GameObject[4];
+        for (int i = 0; i < 4; i++)
+        {
+            ts.tabs[i] = Push(names[i] + " tab", s, 16 + i * 244, 70, 236, 50, Color.white, names[i], 25, Text1, out ts.tabLabels[i]);
+            ts.pages[i] = Area(names[i], s, 0, 130, 1000, 480).gameObject;
+        }
+        ScriptsPage(ts, ts.pages[0].transform);
+        CamerasPage(ts, ts.pages[1].transform);
+        RadioPage(ts, ts.pages[2].transform);
+        PowerPage(ts, ts.pages[3].transform);
+
+        Fill("Log back", s, 16, 624, 968, 162, Hex("#070c0b"), 8);
+        ts.logText = Label("Log", s, 32, 632, 940, 150, "", 21, Text2, default, codeFont);
+        ts.logText.overflowMode = TextOverflowModes.Truncate;
+    }
+
+    static void ScriptsPage(TaskScreen ts, Transform p)
+    {
+        Automation a = game.automation;
+        Label("Help", p, 24, 2, 960, 30, "Pick a rule, snap in a trigger and an action, then deploy. The machine needs power too.", 20.5f, Text2);
+        ts.ruleButtons = new Button[3]; ts.ruleTexts = new TextMeshProUGUI[3]; ts.ruleNotes = new TextMeshProUGUI[3]; ts.uploadBars = new Image[3];
         for (int i = 0; i < 3; i++)
         {
-            Contract c = game.contracts[i];
-            Image card = Fill("Job " + (i + 1), p, 60 + i * 393, 146, 374, 470, Panel, 14);
-            Transform t = card.transform;
-            Fill("Accent", t, 26, 28, 44, 5, new[] { Leaf, Amber, Hex("#ff8f6b") }[i]);
-            var j = new DesktopScreen.JobCard
+            Button b = ts.ruleButtons[i] = Push("Rule " + (i + 1), p, 16 + i * 326, 38, 316, 134, Color.white, "", 20, Text1, out _);
+            Label("Number", b.transform, 14, 8, 60, 26, "rule " + (i + 1), 18, Text2, default, codeFont);
+            ts.ruleTexts[i] = Label("Rule", b.transform, 14, 32, 300, 60, "", 21, Text1, default, codeFont);
+            ts.ruleNotes[i] = Label("Note", b.transform, 14, 92, 296, 26, "", 17.5f, Text2);
+            ts.uploadBars[i] = Bar("Upload", b.transform, 14, 120, 288, 6, Hex("#73f29e"));
+        }
+        Label("Triggers", p, 24, 184, 300, 28, "TRIGGERS", 20, Hex("#ffc169"), default, uiBold);
+        Label("Actions", p, 350, 184, 300, 28, "ACTIONS", 20, Hex("#7fd8ff"), default, uiBold);
+        ts.triggerButtons = new Button[a.triggers.Length]; ts.actionButtons = new Button[a.actions.Length];
+        for (int i = 0; i < a.triggers.Length; i++) ts.triggerButtons[i] = Push("Trigger " + a.triggers[i].label, p, 16, 214 + i * 44, 316, 38, Hex("#43351c"), a.triggers[i].label, 20, Hex("#ffd9a0"), out _);
+        for (int i = 0; i < a.actions.Length; i++) ts.actionButtons[i] = Push("Action " + a.actions[i].label, p, 342, 214 + i * 44, 316, 38, Hex("#1b3947"), a.actions[i].label, 20, Hex("#bfeaff"), out _);
+        ts.deployButton = Push("Deploy", p, 684, 214, 300, 70, Hex("#2c6b48"), "Deploy rule", 26, Text1, out _);
+        Label("Tip", p, 688, 300, 296, 170, "Rules can feed each other: water first, then the floor.\n\nAfter every wave the rules have to be deployed again.", 19.5f, Text2, default, null, true);
+    }
+
+    static void CamerasPage(TaskScreen ts, Transform p)
+    {
+        ts.repairTitle = Label("Title", p, 24, 6, 950, 40, "", 28, Orange, default, uiBold);
+        ts.repairNote = Label("Note", p, 24, 46, 950, 64, "", 21, Text2);
+        RectTransform dump = Area("Dump", p, 0, 120, 1000, 340);
+        ts.dump = dump.gameObject;
+        int n = CameraRepair.Rows * CameraRepair.Columns;
+        ts.byteButtons = new Button[n]; ts.byteLabels = new TextMeshProUGUI[n];
+        for (int r = 0; r < CameraRepair.Rows; r++)
+        {
+            Label("Address", dump, 28, r * 82, 120, 72, "0x" + (0x40 + r * 8).ToString("X4"), 24, Text2, TextAlignmentOptions.Left, codeFont);
+            for (int c = 0; c < CameraRepair.Columns; c++)
             {
-                size = Label("Size", t, 26, 46, 330, 26, c.size, 18, Soft),
-                title = Label("Title", t, 26, 74, 326, 70, c.title, 28, Cream, default, uiBold, true),
-                client = Label("Client", t, 26, 148, 326, 28, c.client, 20, Amber),
-                blurb = Label("Blurb", t, 26, 186, 322, 110, c.blurb, 20, Hex("#d3dad2"), default, null, true)
-            };
-            Label("Pay label", t, 26, 306, 140, 24, "Pays", 17, Soft); Label("Time label", t, 196, 306, 160, 24, "Time budget", 17, Soft);
-            j.pay = Label("Pay", t, 26, 328, 150, 44, "$" + c.pay, 34, Leaf, default, uiBold);
-            j.time = Label("Time", t, 196, 328, 150, 44, "", 34, Cream, default, uiBold);
-            j.accept = Push("Accept", t, 26, 392, 322, 52, Amber, "Open the file", 21, Ink, out j.acceptLabel);
-            Image done = Fill("Done", t, 26, 392, 322, 52, PanelLight, 9);
-            Label("Done label", done.transform, 16, 0, 100, 52, "Shipped", 19, Cream, TextAlignmentOptions.Left, uiBold);
-            j.stars = Stars(done.transform, 136, 12, 28, 6);
-            j.doneOverlay = done.gameObject;
-            done.gameObject.SetActive(false);
-            d.cards[i] = j;
+                int i = r * CameraRepair.Columns + c;
+                ts.byteButtons[i] = Push("Byte " + r + " " + c, dump, 160 + c * 102, r * 82, 94, 72, Line, "00", 34, Text1, out ts.byteLabels[i]);
+                ts.byteLabels[i].font = codeFont;
+            }
         }
-        return p.gameObject;
     }
 
-    static GameObject BuildGearPage(Transform s, DesktopScreen d)
+    static void RadioPage(TaskScreen ts, Transform p)
     {
-        RectTransform p = Area("Gear page", s, 0, 46, 1280, 674);
-        Label("Heading", p, 60, 36, 900, 50, "Desk gear", 38, Cream, default, uiBold);
-        Label("Sub", p, 60, 88, 1100, 34, "Delivered straight to your desk.", 22, Soft);
-        d.keyboardCard = GearCard(p, 60, "Mechanical keyboard", "Type 60% faster. Walnut case, cream caps, and a very good clack.", 0);
-        d.monitorCard = GearCard(p, 650, "Second monitor", "Runs a bug watcher: chimes when a bug lands, lists every one, and marks them on the overview strip.", 1);
-        return p.gameObject;
+        Label("Title", p, 24, 6, 700, 40, "Listen in on the gang's radio", 28, Orange, default, uiBold);
+        ts.frequencyText = Label("Frequency", p, 640, 0, 336, 60, "", 40, Text1, TextAlignmentOptions.TopRight, codeFont);
+        for (int i = 0; i <= 50; i++) Fill("Mark", p, 40 + i * 18.4f, i % 5 == 0 ? 74 : 84, 2, i % 5 == 0 ? 24 : 14, Text2);
+        for (int i = 0; i <= 5; i++) Label("Number", p, i * 184, 50, 80, 26, (140 + i * 2).ToString(), 18, Text2, TextAlignmentOptions.Top, codeFont);
+        Image track = Fill("Dial", p, 40, 106, 920, 40, Line, 10);
+        track.raycastTarget = true;
+        var slider = track.gameObject.AddComponent<Slider>();
+        slider.navigation = new Navigation { mode = Navigation.Mode.None };
+        Image knob = Fill("Needle", track.transform, 0, 0, 22, 52, Orange, 8);
+        knob.raycastTarget = true;
+        knob.rectTransform.pivot = Vector2.one * 0.5f; knob.rectTransform.anchorMin = new Vector2(0, 0.5f); knob.rectTransform.anchorMax = new Vector2(0, 0.5f); knob.rectTransform.anchoredPosition = Vector2.zero;
+        slider.handleRect = knob.rectTransform; slider.targetGraphic = knob; slider.direction = Slider.Direction.LeftToRight;
+        slider.minValue = 140; slider.maxValue = 150; slider.value = 141;
+        ts.dial = slider;
+        Label("Signal", p, 40, 168, 120, 30, "Signal", 21, Text2, default, uiBold); ts.signalBar = Bar("Signal", p, 160, 172, 800, 20, Orange);
+        Label("Decoded", p, 40, 206, 120, 30, "Decoded", 21, Text2, default, uiBold); ts.decodeBar = Bar("Decoded", p, 160, 210, 800, 20, Hex("#73f29e"));
+        Fill("Message back", p, 24, 250, 952, 154, Hex("#070c0b"), 8);
+        ts.messageText = Label("Message", p, 44, 264, 912, 130, "", 28, Text1, default, codeFont, true);
+        ts.radioNote = Label("Note", p, 40, 418, 920, 34, "", 23, Text1, default, uiBold);
     }
 
-    static DesktopScreen.GearCard GearCard(Transform p, float x, string title, string text, int kind)
+    static void PowerPage(TaskScreen ts, Transform p)
     {
-        Image card = Fill(title, p, x, 146, 570, 430, Panel, 14);
-        Transform t = card.transform;
-        Image art = Fill("Art", t, 26, 26, 518, 150, PanelLight, 10);
-        if (kind == 0)
+        PowerGrid g = game.power;
+        ts.powerNote = Label("Note", p, 24, 4, 960, 34, "", 23, Text1, default, uiBold);
+        ts.loadCells = new Image[g.capacity];
+        for (int i = 0; i < g.capacity; i++) ts.loadCells[i] = Fill("Load " + (i + 1), p, 24 + i * 159, 42, 150, 22, Text2, 5);
+        int n = g.lines.Length;
+        ts.circuitButtons = new Button[n]; ts.circuitTexts = new TextMeshProUGUI[n]; ts.circuitLamps = new Image[n];
+        for (int i = 0; i < n; i++)
         {
-            for (int r = 0; r < 4; r++) for (int k = 0; k < 11 - r; k++)
-                    Fill("Key", art.transform, 104 + r * 9 + k * 28, 20 + r * 28, 24, 24, r == 0 && k == 0 || r == 2 && k == 8 ? Hex("#e07a3c") : k == 0 ? Hex("#4f8a78") : Hex("#f1e6cc"), 5);
+            float x = 16 + i % 2 * 488, y = 80 + i / 2 * 78;
+            Button b = ts.circuitButtons[i] = Push("Circuit " + g.lines[i].name, p, x, y, 478, 68, Color.white, "", 23, Text1, out ts.circuitTexts[i]);
+            ts.circuitTexts[i].alignment = TextAlignmentOptions.Left;
+            ts.circuitTexts[i].rectTransform.anchoredPosition = new Vector2(56, 0); ts.circuitTexts[i].rectTransform.sizeDelta = new Vector2(416, 68);
+            ts.circuitLamps[i] = Fill("Lamp", b.transform, 20, 24, 20, 20, Text2);
+            ts.circuitLamps[i].sprite = circleSprite;
         }
-        else
-        {
-            Fill("Big", art.transform, 130, 26, 170, 98, Ink, 6); Fill("Small", art.transform, 316, 26, 62, 98, Ink, 6);
-            for (int i = 0; i < 5; i++) { Fill("Line", art.transform, 144, 40 + i * 15, 60 + i * 37 % 70, 6, i == 2 ? Hex("#ff6b5c") : Leaf); if (i < 3) Fill("Bug", art.transform, 326, 40 + i * 18, 40, 9, Hex("#ff6b5c"), 3); }
-        }
-        Label("Title", t, 28, 196, 510, 40, title, 28, Cream, default, uiBold);
-        Label("Text", t, 28, 238, 510, 90, text, 21, Hex("#d3dad2"), default, null, true);
-        var g = new DesktopScreen.GearCard();
-        g.buy = Push("Buy", t, 28, 350, 514, 54, Amber, "Buy", 21, Ink, out g.label);
-        return g;
+        Label("Tip", p, 520, 80 + 4 * 78, 460, 70, "A shutter opens if it loses power. If every way in is shut, they cut through one or use the cellar hatch.", 19.5f, Text2, default, null, true);
     }
 
-    static GameObject BuildInvoicePage(Transform s, DesktopScreen d)
+    // ---------- right monitor: cameras and machines ----------
+
+    static RawImage Picture(string name, Transform parent, float x, float y, float w, float h)
     {
-        RectTransform p = Area("Invoice page", s, 0, 46, 1280, 674);
-        Image paper = Fill("Paper", p, 250, 30, 780, 614, Hex("#ebe2cd"), 10);
-        Transform t = paper.transform;
-        Color dark = Hex("#2a2621"), faded = Hex("#6d6353");
-        Label("Word", t, 50, 34, 400, 60, "Invoice", 46, dark, default, uiBold);
-        d.invoiceTitle = Label("Job", t, 330, 40, 400, 32, "", 23, dark, TextAlignmentOptions.TopRight, uiBold);
-        d.invoiceClient = Label("Client", t, 330, 70, 400, 30, "", 19, faded, TextAlignmentOptions.TopRight);
-        Fill("Line", t, 50, 114, 680, 2, dark);
-        d.invoiceLabels = Label("Labels", t, 50, 134, 220, 180, "", 23, dark);
-        d.invoiceNotes = Label("Notes", t, 270, 134, 300, 180, "", 23, faded);
-        d.invoiceAmounts = Label("Amounts", t, 560, 134, 170, 180, "", 23, dark, TextAlignmentOptions.TopRight, uiBold);
-        foreach (TextMeshProUGUI l in new[] { d.invoiceLabels, d.invoiceNotes, d.invoiceAmounts }) l.lineSpacing = 34;
-        Fill("Line", t, 50, 322, 680, 2, dark);
-        Label("Total label", t, 50, 340, 300, 60, "Total", 32, dark, default, uiBold);
-        d.invoiceTotal = Label("Total", t, 380, 330, 350, 64, "$0", 50, Hex("#2f7a3e"), TextAlignmentOptions.TopRight, uiBold);
-        Image strip = Fill("Grade", t, 50, 412, 680, 84, dark, 10);
-        d.invoiceStars = Stars(strip.transform, 190, 14, 54, 8);
-        d.invoiceComment = Label("Comment", t, 50, 506, 680, 34, "", 20, faded, TextAlignmentOptions.Center);
-        d.nextButton = Push("Next", t, 400, 546, 330, 50, Hex("#3b7a4a"), "Next job", 21, Color.white, out d.nextLabel);
-        d.invoiceGearButton = Push("Gear", t, 50, 546, 330, 50, Hex("#c9bb9c"), "Look at desk gear", 21, dark, out _);
-        return p.gameObject;
+        var r = Area(name, parent, x, y, w, h).gameObject.AddComponent<RawImage>();
+        r.raycastTarget = false;
+        return r;
     }
 
-    static GameObject BuildDayPage(Transform s, DesktopScreen d)
+    static void BuildHouseScreen(Transform monitor)
     {
-        RectTransform p = Area("Day done page", s, 0, 46, 1280, 674);
-        Label("Heading", p, 0, 70, 1280, 70, "That's the day done", 52, Cream, TextAlignmentOptions.Top, uiBold);
-        d.dayTotal = Label("Total", p, 0, 146, 1280, 50, "", 34, Leaf, TextAlignmentOptions.Top, uiBold);
-        d.dayStars = Stars(p, 470, 216, 60, 10);
-        d.dayText = Label("Jobs", p, 0, 312, 1280, 150, "", 25, Hex("#d3dad2"), TextAlignmentOptions.Top);
-        d.dayText.lineSpacing = 30;
-        d.newDayButton = Push("New day", p, 490, 500, 300, 58, Amber, "Start a new day", 22, Ink, out _);
-        return p.gameObject;
-    }
+        RectTransform root = WorldScreen("House screen", monitor, V(0, 0, 0.0015f), 1000, 800, 0.65f, Back);
+        var h = houseScreen = root.gameObject.AddComponent<HouseScreen>();
+        h.game = game;
+        RectTransform s = Area("On", root, 0, 0, 1000, 800);
+        h.liveScreen = s.gameObject; h.deadScreen = DeadScreen(root);
 
-    // ---------- the code editor ----------
+        h.mainPicture = Picture("Main picture", s, 12, 12, 976, 468);
+        h.noSignal = Label("No signal", s, 12, 12, 976, 468, "", 42, Hex("#a8503f"), TextAlignmentOptions.Center, codeFont);
+        Fill("Label back", s, 24, 22, 330, 38, new Color(0, 0, 0, 0.55f), 6);
+        h.mainLabel = Label("Label", s, 38, 22, 320, 38, "", 23, Text1, TextAlignmentOptions.Left, codeFont);
 
-    static EditorScreen BuildEditorPage(Transform s)
-    {
-        RectTransform p = Area("Editor page", s, 0, 46, 1280, 674);
-        var e = p.gameObject.AddComponent<EditorScreen>();
-        e.game = game;
-        const float codeW = 880, rowH = 31, top = 38;
-        const int visible = 20;
-        e.rowHeight = rowH; e.visibleRows = visible;
-
-        Fill("File tab", p, 0, 0, codeW, top, Hex("#2d3735"));
-        Fill("Tab", p, 14, 5, 230, top - 5, Ink, 7);
-        e.fileName = Label("File name", p, 32, 2, 200, top, "file.js", 18, Cream, TextAlignmentOptions.Left, codeFont);
-
-        // Clipped area with the rows. The background catches the mouse wheel.
-        RectTransform clip = Area("Code area", p, 0, top, codeW, visible * rowH + 8);
-        clip.gameObject.AddComponent<RectMask2D>();
-        Image catcher = Fill("Background", clip, 0, 0, codeW, visible * rowH + 8, Ink);
-        catcher.raycastTarget = true;
-        e.rowHolder = Area("Rows", clip, 0, 4, codeW, visible * rowH);
-        e.rows = new CodeRow[visible + 1];
-        for (int i = 0; i < e.rows.Length; i++)
+        int n = game.cameras.feeds.Length;
+        h.feedButtons = new Button[n]; h.feedPictures = new RawImage[n]; h.feedFrames = new Image[n]; h.feedLabels = new TextMeshProUGUI[n];
+        for (int i = 0; i < n; i++)
         {
-            Image bg = Fill("Row " + i, e.rowHolder, 0, i * rowH, codeW, rowH, Color.clear);
-            bg.raycastTarget = true;
-            var r = bg.gameObject.AddComponent<CodeRow>();
-            r.editor = e;
-            r.background = bg;
-            r.flashBar = Fill("Flash", bg.transform, 0, 0, codeW, rowH, Color.clear);
-            r.number = Label("Number", bg.transform, 0, 0, 50, rowH, (i + 1).ToString(), 17, Soft, TextAlignmentOptions.Right, codeFont);
-            r.code = Label("Code", bg.transform, 68, 0, codeW - 70, rowH, "", 22.5f, Color.white, TextAlignmentOptions.Left, codeFont);
-            r.code.richText = false;
-            var q = Area("Squiggle", bg.transform, 68, rowH - 8, 100, 9).gameObject.AddComponent<RawImage>();
-            q.texture = squiggle; q.raycastTarget = false; q.gameObject.SetActive(false);
-            r.squiggle = q;
-            e.rows[i] = r;
+            h.feedButtons[i] = Push("Feed " + (i + 1), s, 12 + i * 122.5f, 488, 118, 74, Color.white, "", 16, Text1, out _);
+            h.feedFrames[i] = h.feedButtons[i].image;
+            h.feedPictures[i] = Picture("Picture", h.feedButtons[i].transform, 4, 4, 110, 66);
+            h.feedLabels[i] = Label("Number", h.feedButtons[i].transform, 9, 5, 106, 24, "", 17, Text1, default, uiBold);
         }
-        Image caret = Fill("Caret", e.rowHolder, 68, 3, 3, rowH - 6, Amber);
-        e.caret = caret.rectTransform;
+        h.feedZones = new[] { null, null, null, null, zone["hall"], zone["living room"], zone["kitchen"], zone["cellar passage"] };
+        h.feedEntries = new[] { game.EntryAt(Side.Front), game.EntryAt(Side.Back), game.EntryAt(Side.Patio), game.EntryAt(Side.Hatch), null, null, null, null };
 
-        // Overview strip: the whole file from above.
-        Fill("Strip back", p, codeW, 0, 84, 674, Hex("#2d3735"));
-        RectTransform strip = Area("Overview", p, codeW + 10, top + 6, 64, 616);
-        e.overview = strip.gameObject.AddComponent<RawImage>();
-        e.overview.raycastTarget = false;
-        Image window = Fill("You are here", strip, 0, 0, 64, 100, new Color(1, 1, 1, 0.07f));
-        window.rectTransform.anchorMin = new Vector2(0, 1); window.rectTransform.anchorMax = new Vector2(1, 1);
-        e.overviewWindow = window.rectTransform;
-
-        // Side panel.
-        const float sx = codeW + 84, sw = 1280 - sx;
-        Fill("Side", p, sx, 0, sw, 674, Panel);
-        Transform side = Area("Side panel", p, sx + 20, 0, sw - 40, 674);
-        const float w = sw - 40;
-        e.jobTitle = Label("Job", side, 0, 18, w, 32, "", 22, Cream, default, uiBold);
-        e.clientName = Label("Client", side, 0, 46, w, 26, "", 17, Soft);
-        Label("Tidy label", side, 0, 88, 100, 24, "Tidy", 17, Soft);
-        e.tidyText = Label("Tidy", side, 0, 80, w, 34, "0%", 25, Leaf, TextAlignmentOptions.TopRight, uiBold);
-        e.tidyBar = Bar("Tidy bar", side, 0, 114, w, 9, Leaf);
-        Label("Time label", side, 0, 142, 100, 24, "Time left", 17, Soft);
-        e.timeText = Label("Time", side, 0, 134, w, 34, "0:00", 25, Color.white, TextAlignmentOptions.TopRight, uiBold);
-        e.timeBar = Bar("Time bar", side, 0, 168, w, 9, Hex("#8cc0f2"));
-
-        Label("Tests label", side, 0, 200, 100, 26, "Tests", 19, Cream, default, uiBold);
-        RectTransform testBar = Area("Test progress", side, 70, 211, w - 70, 6);
-        e.testBar = Bar("Progress", testBar, 0, 0, w - 70, 6, Amber);
-        e.testBarHolder = testBar.gameObject;
-        e.testRows = new TestRow[7];
-        for (int i = 0; i < 7; i++)
+        int m = game.machines.Length;
+        h.machineButtons = new Button[m]; h.machineNames = new TextMeshProUGUI[m]; h.machineStates = new TextMeshProUGUI[m];
+        for (int i = 0; i < m; i++)
         {
-            Image bg = Fill("Test " + (i + 1), side, 0, 230 + i * 34, w, 31, new Color(1, 1, 1, 0.04f), 6);
-            bg.raycastTarget = true;
-            var r = bg.gameObject.AddComponent<TestRow>();
-            r.background = bg;
-            r.dot = Fill("Dot", bg.transform, 10, 10.5f, 10, 10, Soft); r.dot.sprite = circleSprite;
-            r.label = Label("Label", bg.transform, 28, 0, 180, 31, "test", 15.5f, Cream, TextAlignmentOptions.Left);
-            r.result = Label("Result", bg.transform, 0, 0, w - 8, 31, "", 15, Leaf, TextAlignmentOptions.Right, uiBold);
-            e.testRows[i] = r;
+            Button b = h.machineButtons[i] = Push("Machine " + game.machines[i].displayName, s, 12 + i % 3 * 327, 574 + i / 3 * 74, 321, 68, Color.white, "", 20, Text1, out _);
+            h.machineNames[i] = Label("Name", b.transform, 14, 8, 300, 30, "", 23, Text1, default, uiBold);
+            h.machineStates[i] = Label("State", b.transform, 34, 38, 280, 26, "", 18.5f, Text2, default, codeFont);
         }
-        e.statusText = Label("Status", side, 0, 478, w, 60, "", 17.5f, Soft, TextAlignmentOptions.BottomLeft, null, true);
-        e.testButton = Push("Run tests", side, 0, 550, w, 48, Hex("#4f7fa6"), "Run tests", 19, Color.white, out e.testLabel);
-        e.shipButton = Push("Ship", side, 0, 608, w, 48, Leaf, "Ship it", 19, Color.white, out e.shipLabel);
-        return e;
-    }
-
-    // ---------- second monitor, 420 x 740 ----------
-
-    static BugWatchScreen BuildSecondScreen(EditorScreen editor)
-    {
-        RectTransform s = WorldScreen("Screen", game.secondMonitor.transform, V(0, 0.285f, 0.0035f), 420, 740, 0.246f, Ink);
-        var b = s.gameObject.AddComponent<BugWatchScreen>();
-        b.game = game; b.editor = editor;
-        Fill("Top bar", s, 0, 0, 420, 64, Hex("#28312f"));
-        Label("Name", s, 24, 0, 370, 64, "Bug watch", 30, Cream, TextAlignmentOptions.Left, uiBold);
-        b.headline = Label("Headline", s, 24, 84, 370, 60, "No bugs", 44, Leaf, TextAlignmentOptions.TopLeft, uiBold);
-        b.rows = new Button[6]; b.labels = new TextMeshProUGUI[6];
-        for (int i = 0; i < 6; i++)
-        {
-            b.rows[i] = Push("Bug " + (i + 1), s, 20, 160 + i * 94, 380, 84, Hex("#5a2f2b"), "", 28, Cream, out TextMeshProUGUI l);
-            l.alignment = TextAlignmentOptions.Left; l.font = uiFont; l.overflowMode = TextOverflowModes.Ellipsis;
-            l.rectTransform.anchoredPosition = new Vector2(20, 0); l.rectTransform.sizeDelta = new Vector2(345, 84);
-            b.labels[i] = l;
-        }
-        return b;
     }
 
     // ---------- HUD and menus, 1600 x 900 ----------
@@ -341,6 +321,12 @@ public static partial class SceneBuilder
         r.anchorMin = r.anchorMax = r.pivot = corner;
         r.anchoredPosition = offset;
         return r;
+    }
+
+    static void Stretch(RectTransform r)
+    {
+        r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.pivot = Vector2.one * 0.5f;
+        r.offsetMin = r.offsetMax = Vector2.zero;
     }
 
     static Hud BuildHud()
@@ -355,84 +341,107 @@ public static partial class SceneBuilder
         scaler.matchWidthOrHeight = 1;
         go.AddComponent<GraphicRaycaster>();
         var h = go.AddComponent<Hud>();
-        h.game = game; h.coffee = coffee; h.tiredLook = tiredVolume; h.deskLook = deskVolume;
-        Color glass = new Color(0.09f, 0.11f, 0.10f, 0.78f);
+        h.game = game; h.hurtLook = hurtVolume;
+        Color glass = new Color(0.02f, 0.03f, 0.03f, 0.55f);
+        Vector2 middle = Vector2.one * 0.5f;
 
         RectTransform play = Area("Play", go.transform, 0, 0, 0, 0);
         Stretch(play);
         h.playPanel = play.gameObject;
 
-        Image money = Fill("Money", play, 0, 0, 130, 46, glass, 12);
-        Anchored(money.rectTransform, new Vector2(1, 1), new Vector2(-24, -20));
-        h.moneyText = Label("Amount", money.transform, 0, 0, 130, 46, "$0", 25, Leaf, TextAlignmentOptions.Center, uiBold);
+        RectTransform foot = Area("On foot", play, 0, 0, 0, 0);
+        Stretch(foot);
+        h.footPanel = foot.gameObject;
+        h.waveText = Label("Wave", foot, 0, 0, 420, 60, "", 21, Text1, default, uiBold);
+        Anchored(h.waveText.rectTransform, new Vector2(0, 1), new Vector2(28, -22));
+        h.ammoText = Label("Ammo", foot, 0, 0, 300, 60, "", 46, Text1, TextAlignmentOptions.BottomRight, uiBold);
+        Anchored(h.ammoText.rectTransform, new Vector2(1, 0), new Vector2(-34, 44));
+        RectTransform health = Anchored(Area("Health", foot, 0, 0, 230, 30), new Vector2(0, 0), new Vector2(28, 52));
+        h.healthBar = Bar("Health", health, 0, 14, 230, 7, Text1);
 
-        Image focus = Fill("Focus", play, 0, 0, 200, 54, glass, 12);
-        Anchored(focus.rectTransform, new Vector2(0, 1), new Vector2(24, -20));
-        h.focusText = Label("Label", focus.transform, 16, 8, 200, 24, "Focus", 17, Cream, TextAlignmentOptions.TopLeft, uiBold);
-        h.focusBar = Bar("Bar", focus.transform, 16, 34, 168, 8, Leaf);
+        h.crosshair = new RectTransform[4];
+        for (int i = 0; i < 4; i++)
+        {
+            Image c = Fill("Crosshair " + i, foot, 0, 0, i < 2 ? 9 : 2, i < 2 ? 2 : 9, new Color(1, 1, 1, 0.7f));
+            h.crosshair[i] = Anchored(c.rectTransform, middle, Vector2.zero);
+        }
+        h.hitMark = Fill("Hit mark", foot, 0, 0, 9, 9, new Color(1f, 0.55f, 0.35f, 0.95f));
+        h.hitMark.sprite = circleSprite; Anchored(h.hitMark.rectTransform, middle, Vector2.zero);
+        h.hurtArrow = Fill("Hurt arrow", foot, 0, 0, 90, 8, Color.red, 4); Anchored(h.hurtArrow.rectTransform, middle, Vector2.zero);
 
-        Image job = Fill("Open job", play, 0, 0, 290, 62, glass, 12);
-        Anchored(job.rectTransform, new Vector2(0, 1), new Vector2(24, -84));
-        h.jobName = Label("Name", job.transform, 16, 9, 260, 24, "", 18, Cream, TextAlignmentOptions.TopLeft, uiBold);
-        h.jobInfo = Label("Info", job.transform, 16, 33, 260, 24, "", 16, Hex("#c4cdc5"));
-        h.jobPanel = job.gameObject;
-        job.gameObject.SetActive(false);
-
-        Image prompt = Fill("Prompt", play, 0, 0, 300, 48, glass, 12);
-        Anchored(prompt.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, -120));
-        h.promptText = Label("Text", prompt.transform, 0, 0, 300, 48, "", 21, Cream, TextAlignmentOptions.Center, uiFont);
+        Image prompt = Fill("Prompt", foot, 0, 0, 420, 48, glass, 10);
+        Anchored(prompt.rectTransform, middle, new Vector2(0, -120));
+        h.promptText = Label("Text", prompt.transform, 0, 0, 420, 46, "", 22, Text1, TextAlignmentOptions.Center);
+        h.holdBar = Fill("Hold", prompt.transform, 0, 44, 420, 4, Orange);
+        h.holdBar.sprite = squareSprite; h.holdBar.type = Image.Type.Filled; h.holdBar.fillMethod = Image.FillMethod.Horizontal; h.holdBar.fillAmount = 0;
         h.promptPanel = prompt.gameObject;
-        prompt.gameObject.SetActive(false);
 
-        Image cross = Fill("Crosshair", play, 0, 0, 6, 6, new Color(1, 1, 1, 0.75f));
-        cross.sprite = circleSprite;
-        Anchored(cross.rectTransform, Vector2.one * 0.5f, Vector2.zero);
-        h.crosshair = cross.gameObject;
-
-        h.moneyPanel = money.gameObject;
-        Image hint = Fill("Hint", play, 0, 0, 900, 34, new Color(0.09f, 0.11f, 0.10f, 0.62f), 10);
-        Anchored(hint.rectTransform, new Vector2(0.5f, 0), new Vector2(0, 14));
+        h.messageText = Label("Message", play, 0, 0, 1100, 60, "", 27, Hex("#f2e6cf"), TextAlignmentOptions.Center, uiBold);
+        Anchored(h.messageText.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -22));
+        Image hint = Fill("Hint", play, 0, 0, 1080, 30, glass, 8);
+        Anchored(hint.rectTransform, new Vector2(0.5f, 0), new Vector2(0, 8));
         h.hintPanel = hint.gameObject;
-        h.hintText = Label("Text", hint.transform, 0, 0, 900, 34, "", 16.5f, Cream, TextAlignmentOptions.Center);
+        h.hintText = Label("Text", hint.transform, 0, 0, 1080, 30, "", 16.5f, Hex("#b9c8bf"), TextAlignmentOptions.Center);
 
-        // Intro.
-        Image intro = Fill("Intro", go.transform, 0, 0, 650, 596, new Color(0.10f, 0.125f, 0.115f, 0.93f), 18);
-        Anchored(intro.rectTransform, new Vector2(0, 0.5f), new Vector2(70, 0));
-        Transform it = intro.transform;
-        Label("Title", it, 44, 36, 540, 70, "Freelance Dev", 54, Cream, default, uiBold);
-        Label("Goal", it, 44, 114, 530, 120, "Three clients, three messy files, one sunny day.\nTidy the code, fix the bugs, run the tests and ship it before the client gets impatient.", 21, Hex("#d3dad2"), default, null, true);
+        // Opening: text over black.
+        Image opening = Fill("Opening", go.transform, 0, 0, 0, 0, Color.black);
+        Stretch(opening.rectTransform);
+        h.openingText = Label("Text", opening.transform, 0, 0, 900, 420, "", 30, Hex("#cfd8d2"), TextAlignmentOptions.Left, codeFont, true);
+        h.openingText.lineSpacing = 18;
+        Anchored(h.openingText.rectTransform, middle, new Vector2(0, 20));
+        TextMeshProUGUI skip = Label("Skip", opening.transform, 0, 0, 600, 30, "Click for the next page     Space to skip", 18, Hex("#5f7a6c"), TextAlignmentOptions.Center);
+        Anchored(skip.rectTransform, new Vector2(0.5f, 0), new Vector2(0, 34));
+        h.openingPanel = opening.gameObject;
+        opening.gameObject.SetActive(false);
+        h.opening = new[]
+        {
+            "For six years you wrote software for the Lantern Office.\n\nLedgers that balanced. Doors that locked. You never asked who they were locking out.",
+            "VOICEMAIL, 21:47\n\n\"It's the Tallow Crew. They came in through the loading bay, they had masks on, they... nobody's answering. If you're hearing this, you're what's left. Don't go to the police. Don't go home.\"",
+            "You went home.\n\nA lodge, nine miles up a forest road. You rebuilt it yourself: shutters, cameras, motors, one old generator, all of it wired to a computer in the cellar.",
+            "One pistol. Ten rounds.\n\nHeadlights are coming up the forest road."
+        };
+
+        // Title.
+        Image title = Fill("Title", go.transform, 0, 0, 0, 0, new Color(0.01f, 0.015f, 0.015f, 0.955f));
+        Stretch(title.rectTransform);
+        RectTransform tt = Anchored(Area("Box", title.transform, 0, 0, 780, 700), middle, Vector2.zero);
+        Label("Name", tt, 0, 0, 780, 90, "DEV HUNT", 76, Text1, default, uiBold);
+        Label("Name 2", tt, 4, 82, 780, 50, "SIEGE", 40, Hex("#d0583c"), default, uiBold).characterSpacing = 38;
+        Label("Goal", tt, 2, 150, 760, 100, "Survive three waves. Before each one, prepare the house from the cellar computer and search it for bullets. Leave them one way in, and make it the wrong one.", 23, Hex("#b9c8bf"), default, null, true);
         string[,] controls =
         {
-            { "WASD, mouse", "walk and look around" }, { "E", "sit down, make coffee, use things" }, { "Any letters", "write code while you sit at the desk" },
-            { "Click or Enter", "go to a bug (red squiggle), then type to fix it" }, { "F5 and F8", "run the tests, ship the work" }, { "Tab", "stand up from the desk" }
+            { "WASD, mouse", "move and look.  Shift runs (loud), C crouches (quiet)" }, { "E", "sit at the computer, pick up bullets, restart the generator" }, { "Mouse, 1 to 9", "at the computer: use the tools, start machines.  Tab stands up" },
+            { "Q", "tablet: motion alerts and four machines, away from the desk" }, { "Mouse buttons, R", "shoot, aim, reload.  Aim for the mask" }, { "F", "torch.  It helps you see, and helps them see you" }
         };
         for (int i = 0; i < 6; i++)
         {
-            Label("Key", it, 44, 246 + i * 34, 160, 30, controls[i, 0], 19, Amber, default, uiBold);
-            Label("What", it, 206, 246 + i * 34, 390, 30, controls[i, 1], 19, Cream);
+            Label("Key", tt, 2, 268 + i * 38, 210, 32, controls[i, 0], 20, Orange, default, uiBold);
+            Label("What", tt, 214, 268 + i * 38, 560, 32, controls[i, 1], 20, Text1);
         }
-        Label("Tip", it, 44, 460, 540, 30, "Typing slower? Your focus is low. Get up and make a coffee.", 18, Soft);
-        h.startButton = Push("Start", it, 44, 506, 240, 54, Amber, "Start the day", 22, Ink, out _);
-        h.introPanel = intro.gameObject;
+        Label("Note", tt, 2, 510, 760, 50, "Best with headphones. The strobe lamps pulse slowly; turn away if bright light bothers you.", 17, Hex("#7f948a"), default, null, true);
+        h.startButton = Push("Start", tt, 0, 560, 240, 58, Hex("#a8452e"), "Start the night", 24, Color.white, out _);
+        h.titlePanel = title.gameObject;
 
         // Pause.
-        Image pause = Fill("Pause", go.transform, 0, 0, 0, 0, new Color(0.05f, 0.06f, 0.055f, 0.6f));
-        Stretch(pause.rectTransform);
-        pause.raycastTarget = true;
-        Image box = Fill("Box", pause.transform, 0, 0, 360, 330, new Color(0.10f, 0.125f, 0.115f, 0.97f), 18);
-        Anchored(box.rectTransform, Vector2.one * 0.5f, Vector2.zero);
-        Label("Title", box.transform, 0, 28, 360, 50, "Paused", 36, Cream, TextAlignmentOptions.Top, uiBold);
-        h.resumeButton = Push("Resume", box.transform, 50, 98, 260, 54, Amber, "Resume", 21, Ink, out _);
-        h.restartButton = Push("Restart", box.transform, 50, 166, 260, 54, PanelLight, "Restart the day", 21, Cream, out _);
-        h.quitButton = Push("Quit", box.transform, 50, 234, 260, 54, PanelLight, "Quit", 21, Cream, out _);
-        h.pausePanel = pause.gameObject;
-        pause.gameObject.SetActive(false);
-        return h;
-    }
+        Image pause = Fill("Pause", go.transform, 0, 0, 0, 0, new Color(0, 0, 0, 0.7f));
+        Stretch(pause.rectTransform); pause.raycastTarget = true;
+        RectTransform box = Anchored(Area("Box", pause.transform, 0, 0, 360, 330), middle, Vector2.zero);
+        Label("Title", box, 0, 20, 360, 50, "Paused", 40, Text1, TextAlignmentOptions.Top, uiBold);
+        h.resumeButton = Push("Resume", box, 50, 98, 260, 54, Hex("#a8452e"), "Resume", 22, Color.white, out _);
+        h.pauseRestartButton = Push("Restart", box, 50, 166, 260, 54, Hex("#26352f"), "Restart the night", 22, Text1, out _);
+        h.pauseQuitButton = Push("Quit", box, 50, 234, 260, 54, Hex("#26352f"), "Quit", 22, Text1, out _);
+        h.pausePanel = pause.gameObject; pause.gameObject.SetActive(false);
 
-    static void Stretch(RectTransform r)
-    {
-        r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.pivot = Vector2.one * 0.5f;
-        r.offsetMin = r.offsetMax = Vector2.zero;
+        // Result.
+        Image result = Fill("Result", go.transform, 0, 0, 0, 0, new Color(0.01f, 0.012f, 0.012f, 0.86f));
+        Stretch(result.rectTransform); result.raycastTarget = true;
+        RectTransform rb = Anchored(Area("Box", result.transform, 0, 0, 760, 560), middle, Vector2.zero);
+        h.resultTitle = Label("Title", rb, 0, 0, 760, 80, "", 60, Text1, default, uiBold);
+        h.resultLine = Label("Line", rb, 2, 88, 740, 80, "", 23, Hex("#b9c8bf"), default, null, true);
+        h.resultStats = Label("Stats", rb, 2, 190, 640, 260, "", 24, Text1); h.resultStats.lineSpacing = 22;
+        h.againButton = Push("Again", rb, 0, 470, 240, 58, Hex("#a8452e"), "Try again", 24, Color.white, out _);
+        h.quitButton = Push("Quit", rb, 256, 470, 160, 58, Hex("#26352f"), "Quit", 24, Text1, out _);
+        h.resultPanel = result.gameObject; result.gameObject.SetActive(false);
+        return h;
     }
 }

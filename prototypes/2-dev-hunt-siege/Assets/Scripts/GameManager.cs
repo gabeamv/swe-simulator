@@ -1,307 +1,282 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Runs the working day: which job is on, the money, the upgrades, and what the PC shows.
-/// Other scripts call the public methods here (TypeKey, RunTests, Ship...) and read the values.
-/// </summary>
+/// <summary>Runs the night: opening, then a quiet spell and an assault for each wave, then the result.</summary>
 public class GameManager : MonoBehaviour
 {
-    public enum Page { JobBoard, Editor, Invoice, Gear, DayDone }
+    public enum Phase { Title, Opening, Prepare, Assault, Won, Lost }
+
+    [Serializable]
+    public class Wave
+    {
+        [Tooltip("Quiet seconds before the gang attacks.")]
+        public float prepareSeconds = 75;
+        [Tooltip("One squad per number. Each squad picks a different side of the house.")]
+        public int[] squads = { 2 };
+        [Tooltip("The leader comes alone through the cellar hatch.")]
+        public bool leader;
+        [Tooltip("Seconds into the assault when they cut the power. 0 means never.")]
+        public float blackoutAfter;
+        [Tooltip("Cameras that break at the start of the quiet spell.")]
+        public int brokenCameras = 1;
+        public int bulletsHidden = 4;
+    }
 
     [Header("Easy things to tweak")]
-    [Tooltip("How many characters one key press tidies when you are fully focused.")]
-    public float charactersPerKey = 2.5f;
-    [Tooltip("Typing is this many times faster with the mechanical keyboard.")]
-    public float mechanicalKeyboardBoost = 1.6f;
-    [Tooltip("Typing speed when focus is empty (1 = no slowdown).")]
-    [Range(0.1f, 1f)] public float tiredSpeed = 0.35f;
-    [Tooltip("Focus lost with every key press (out of 100).")]
-    public float focusPerKey = 0.2f;
-    [Tooltip("Focus lost every second while a job is open (out of 100).")]
-    public float focusPerSecond = 0.12f;
-    [Tooltip("Key presses needed to fix one bug.")]
-    public int pressesPerBug = 5;
-    public float secondsPerTest = 0.55f;
-    public int keyboardPrice = 110;
-    public int monitorPrice = 220;
-    public int startingMoney = 0;
+    public Wave[] waves;
+    public float secondsBetweenSquads = 9, secondsBetweenGunmen = 3;
+    public float healBetweenWaves = 40;
 
-    [Header("Jobs")]
-    public Contract[] contracts;
-
-    [Header("Things in the scene")]
+    [Header("Parts of the game")]
     public PlayerController player;
     public GameAudio sound;
-    public GameObject basicKeyboard, mechanicalKeyboard, secondMonitor;
+    public PowerGrid power;
+    public Automation automation;
+    public SecurityCameras cameras;
+    public CameraRepair repair;
+    public RadioTap radio;
+    public TaskScreen taskScreen;
+    public Television television;
+    public Machine[] machines;
+    public Entry[] entries;
+    public Zone[] zones, searchZones;
+    public AmmoPickup[] pickups;
+    public Transform[] spawnPoints;          // same order as the Side enum
+    public Enemy gunmanPrefab, leaderPrefab;
+    public LayerMask sightBlockers, bulletTargets;
 
-    // What is happening right now
-    public Page CurrentPage { get; private set; } = Page.JobBoard;
-    public Contract Current { get; private set; }
-    public CodeDocument Document { get; private set; }
-    public Invoice LastInvoice { get; private set; }
-    public int Money { get; private set; }
-    public int EarnedToday { get; private set; }
-    public float Focus { get; private set; } = 100f;
-    public float TimeUsed { get; private set; }
-    public bool Playing { get; private set; }          // false while the intro is up
+    public Phase Now { get; private set; }
+    public bool Playing => Now == Phase.Prepare || Now == Phase.Assault;
     public bool Paused { get; private set; }
-    public bool TestsRunning { get; private set; }
-    public bool TestsAreFresh { get; private set; }    // true if nothing changed since the last run
-    public float TestProgress { get; private set; }
-    public bool ShipNeedsConfirm { get; private set; }
-    public bool HasKeyboard { get; private set; }
-    public bool HasSecondMonitor { get; private set; }
-    public int BugsLanded { get; private set; }
-    public int BugsFixed { get; private set; }
+    public int WaveIndex { get; private set; } = -1;
+    public Wave CurrentWave => waves[Mathf.Clamp(WaveIndex, 0, waves.Length - 1)];
+    public float PrepareLeft { get; private set; }
+    public float AssaultTime { get; private set; }
+    public int StillToCome { get; private set; }
+    public float NightSeconds { get; private set; }
 
-    public event Action PageChanged;
-    public event Action<int> LineFinished;
-    public event Action<int> BugLanded;
+    // For the result screen.
+    public int KilledByMachines { get; private set; }
+    public int KilledByPistol { get; private set; }
+    [NonSerialized] public int BulletsFound, TasksDone;
 
-    float bugTimer;
-    Coroutine testRun;
+    [NonSerialized] public readonly List<Enemy> enemies = new List<Enemy>();
+    public readonly List<Side> plannedSides = new List<Side>();
+    public readonly List<string> log = new List<string>();
+    public string Message { get; private set; } = "";
+    float messageUntil;
 
-    public bool CanType => Playing && !Paused && player.Seated && CurrentPage == Page.Editor && !TestsRunning;
+    [NonSerialized] public Side[] forcedSides;     // used by the automatic test
+    bool blackoutDone;
 
     void Awake()
     {
-        Time.timeScale = 1f;
-        Money = startingMoney;
-        basicKeyboard.SetActive(true);
-        mechanicalKeyboard.SetActive(false);
-        secondMonitor.SetActive(false);
+        Time.timeScale = 1;
+        AudioListener.pause = false;
+    }
+
+    // ---------- the order of the night ----------
+
+    public void BeginOpening() { if (Now == Phase.Title) Now = Phase.Opening; }
+    public void BeginNight()
+    {
+        if (Now != Phase.Title && Now != Phase.Opening) return;
+        Log("keep.sh 4.2 started. All house nodes answered.");
+        StartPrepare(0);
+    }
+
+    void StartPrepare(int index)
+    {
+        WaveIndex = index;
+        Now = Phase.Prepare;
+        PrepareLeft = CurrentWave.prepareSeconds;
+        blackoutDone = false;
+        foreach (Entry e in entries) e.Repair();
+        foreach (Machine m in machines) m.ResetMachine();
+        if (index > 0) { player.Heal(healBetweenWaves); automation.Undeploy(); }
+        ChooseSides();
+        radio.NewTransmission(plannedSides);
+        repair.BreakCameras(CurrentWave.brokenCameras);
+        HideBullets(CurrentWave.bulletsHidden);
+        Say(index == 0 ? "They followed you here. Get to the computer." : index == waves.Length - 1 ? "Last group is forming up. Their boss is with them." : "Quiet, for now. Get ready.", 5);
+        Log("wave " + (index + 1) + ": vehicles on the forest road, contact in about " + Mathf.RoundToInt(PrepareLeft) + "s");
+    }
+
+    void ChooseSides()
+    {
+        plannedSides.Clear();
+        var options = new List<Side> { Side.Front, Side.Back, Side.Patio };
+        for (int i = 0; i < CurrentWave.squads.Length; i++)
+        {
+            Side side = forcedSides != null ? forcedSides[(i + WaveIndex) % forcedSides.Length] : options[UnityEngine.Random.Range(0, options.Count)];
+            options.Remove(side);
+            plannedSides.Add(side);
+        }
+        if (CurrentWave.leader) plannedSides.Add(Side.Hatch);
+    }
+
+    void HideBullets(int total)
+    {
+        foreach (AmmoPickup p in pickups) p.Fill(0);
+        var spots = new List<AmmoPickup>(pickups);
+        while (total > 0 && spots.Count > 0)
+        {
+            int n = Mathf.Min(total, UnityEngine.Random.Range(1, 3)), at = UnityEngine.Random.Range(0, spots.Count);
+            spots[at].Fill(n);
+            spots.RemoveAt(at);
+            total -= n;
+        }
+    }
+
+    /// <summary>The player can call the assault early if everything is ready.</summary>
+    public void SkipPrepare() { if (Now == Phase.Prepare && PrepareLeft > 3) PrepareLeft = 3; }
+
+    IEnumerator Assault()
+    {
+        Now = Phase.Assault;
+        AssaultTime = 0;
+        StillToCome = CurrentWave.leader ? 1 : 0;
+        foreach (int n in CurrentWave.squads) StillToCome += n;
+        sound.Alarm();
+        Say("They are here.", 3);
+        Log("wave " + (WaveIndex + 1) + ": " + StillToCome + " gunmen at the tree line", true);
+        for (int s = 0; s < CurrentWave.squads.Length; s++)
+        {
+            for (int i = 0; i < CurrentWave.squads[s]; i++)
+            {
+                Spawn(plannedSides[s], false);
+                StillToCome--;
+                yield return new WaitForSeconds(secondsBetweenGunmen);
+            }
+            yield return new WaitForSeconds(secondsBetweenSquads);
+        }
+        if (CurrentWave.leader) { Spawn(Side.Hatch, true); StillToCome--; }
+    }
+
+    public Enemy Spawn(Side side, bool asLeader)
+    {
+        Vector3 at = spawnPoints[(int)side].position + new Vector3(UnityEngine.Random.Range(-1.5f, 1.5f), 0, UnityEngine.Random.Range(-1.5f, 1.5f));
+        Enemy e = Instantiate(asLeader ? leaderPrefab : gunmanPrefab, at, Quaternion.LookRotation(-at));
+        e.game = this;
+        e.entry = EntryAt(side);
+        e.gameObject.SetActive(true);
+        enemies.Add(e);
+        return e;
     }
 
     void Update()
     {
-        if (!Playing || Paused || CurrentPage != Page.Editor) return;
-
-        // The client's clock keeps running, even while you are making coffee.
-        TimeUsed += Time.deltaTime;
-        Focus = Mathf.Max(0, Focus - focusPerSecond * Time.deltaTime);
-        foreach (CodeLine line in Document.lines) if (line.hasBug) line.bugAge += Time.deltaTime;
+        if (Message != "" && Time.time > messageUntil) Message = "";
+        if (!Playing) return;
+        NightSeconds += Time.deltaTime;
+        if (Now == Phase.Prepare)
+        {
+            PrepareLeft -= Time.deltaTime;
+            if (PrepareLeft <= 0) StartCoroutine(Assault());
+            return;
+        }
+        AssaultTime += Time.deltaTime;
+        if (CurrentWave.blackoutAfter > 0 && !blackoutDone && AssaultTime > CurrentWave.blackoutAfter) { blackoutDone = true; power.CutPower(); }
+        if (StillToCome == 0 && EnemiesLeft == 0) WaveOver();
     }
 
-    // ---------- starting, pausing ----------
+    public int EnemiesLeft { get { int n = 0; foreach (Enemy e in enemies) if (!e.Dead) n++; return n; } }
 
-    public void BeginDay() { Playing = true; sound.Click(); }
+    void WaveOver()
+    {
+        Log("wave " + (WaveIndex + 1) + " is over. Locks re-engaged.");
+        sound.WaveClear();
+        foreach (Enemy e in enemies) Destroy(e.gameObject, 12);
+        enemies.Clear();
+        if (WaveIndex + 1 < waves.Length) StartPrepare(WaveIndex + 1);
+        else { StopAllCoroutines(); Now = Phase.Won; }
+    }
 
-    public void SetPaused(bool paused)
+    public void PlayerDied()
     {
         if (!Playing) return;
-        Paused = paused;
-        Time.timeScale = paused ? 0f : 1f;
-        AudioListener.pause = paused;
+        StopAllCoroutines();
+        Now = Phase.Lost;
+        sound.PowerDown();
+    }
+
+    // ---------- things the gunmen ask ----------
+
+    public Entry EntryAt(Side side) => Array.Find(entries, e => e.side == side);
+
+    /// <summary>The entry this gunman could get through soonest, counting the walk around the house.</summary>
+    public Entry EasiestEntry(Enemy who)
+    {
+        Entry best = who.entry;
+        float bestTime = float.MaxValue;
+        foreach (Entry e in entries)
+        {
+            float walk = Vector3.Distance(who.transform.position, e.outsideSpot.position) * 1.3f / who.walkSpeed;
+            float time = walk + e.TimeToBreak + (e == who.entry ? 0 : 2);
+            if (time < bestTime) { bestTime = time; best = e; }
+        }
+        return best;
+    }
+
+    public List<Enemy> EnemiesIn(Bounds area) => enemies.FindAll(e => !e.Dead && area.Contains(e.Chest));
+
+    /// <summary>Something loud happened. Everyone indoors within range goes to look.</summary>
+    public void Noise(Vector3 where, float range)
+    {
+        foreach (Enemy e in enemies)
+        {
+            Vector3 gap = e.transform.position - where;
+            gap.y *= 2;                                   // floors muffle sound
+            if (gap.magnitude < range) e.Hear(where);
+        }
+    }
+
+    public void TellOthers(Enemy from)
+    {
+        foreach (Enemy e in enemies)
+            if (e != from && Vector3.Distance(e.transform.position, from.transform.position) < 7) e.Hear(player.transform.position);
+    }
+
+    public void EntryBroken(Entry entry) => Say(entry.displayName + " is open", 2.5f);
+
+    public void EnemyDown(Enemy e, bool byMachine)
+    {
+        if (byMachine) KilledByMachines++; else KilledByPistol++;
+        sound.BodyFall(e.transform.position);
+        Log("contact down" + (byMachine ? " (machine)" : ""));
+    }
+
+    // ---------- messages ----------
+
+    public void Say(string text, float seconds = 2.5f) { Message = text; messageUntil = Time.time + seconds; }
+
+    /// <summary>Adds a line to the log at the bottom of the computer screen.</summary>
+    public void Log(string text, bool important = false)
+    {
+        int s = Mathf.FloorToInt(NightSeconds);
+        log.Add("<color=#5f7a6c>" + (s / 60).ToString("00") + ":" + (s % 60).ToString("00") + "</color>  " + (important ? "<color=#ff9a4a>" + text + "</color>" : text));
+        if (log.Count > 40) log.RemoveAt(0);
+        if (important && sound != null) sound.Beep();
+    }
+
+    // ---------- menus ----------
+
+    public void SetPaused(bool pause)
+    {
+        if (!Playing) return;
+        Paused = pause;
+        Time.timeScale = pause ? 0 : 1;
+        AudioListener.pause = pause;
     }
 
     public void Restart()
     {
-        AudioListener.pause = false;
-        Time.timeScale = 1f;
+        Time.timeScale = 1;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
-    public void Quit()
-    {
-#if UNITY_EDITOR
-        UnityEditor.EditorApplication.isPlaying = false;
-#else
-        Application.Quit();
-#endif
-    }
-
-    // ---------- the job loop ----------
-
-    public void StartContract(int index)
-    {
-        Contract c = contracts[index];
-        if (c.finished) return;
-        Current = c;
-        Document = new CodeDocument(c, Environment.TickCount);
-        TimeUsed = 0;
-        BugsLanded = BugsFixed = 0;
-        TestsAreFresh = false;
-        ShipNeedsConfirm = false;
-        bugTimer = NextBugDelay() * 0.7f;
-        sound.Click();
-        Show(Page.Editor);
-    }
-
-    float NextBugDelay() => Current.bugInterval * UnityEngine.Random.Range(0.75f, 1.25f);
-
-    /// <summary>Typing speed right now, in characters per key press.</summary>
-    public float CharactersPerPress
-    {
-        get
-        {
-            float speed = charactersPerKey * (HasKeyboard ? mechanicalKeyboardBoost : 1f);
-            // Above half focus you feel fine. Below that, typing gets slower and slower.
-            return speed * Mathf.Lerp(tiredSpeed, 1f, Mathf.Clamp01(Focus / 50f));
-        }
-    }
-
-    /// <summary>The player pressed a letter key.</summary>
-    public void TypeKey()
-    {
-        if (!CanType) return;
-        int lineBefore = Document.activeLine;
-        TypeResult result = Document.Type(CharactersPerPress, pressesPerBug);
-        if (result == TypeResult.Nothing) return;
-
-        Focus = Mathf.Max(0, Focus - focusPerKey);
-        FileChanged();
-        if (result == TypeResult.LineDone)
-        {
-            sound.LineDone(Document.Coverage);
-            LineFinished?.Invoke(lineBefore);
-            if (Document.activeLine < 0) sound.FileDone();
-        }
-        else if (result == TypeResult.BugFixed) { BugsFixed++; sound.BugFixed(); }
-
-        if (result == TypeResult.Typed || result == TypeResult.LineDone) CountDownToBug();
-    }
-
-    // Bugs arrive while you write, a little faster when you are tired.
-    void CountDownToBug()
-    {
-        float tired = Focus < 30 ? 1.6f : 1f;
-        bugTimer -= tired * Mathf.Min(0.5f, Time.time - lastTypeTime);
-        lastTypeTime = Time.time;
-        if (bugTimer > 0) return;
-        int line = Document.SpawnBug();
-        if (line < 0) return;
-        bugTimer = NextBugDelay();
-        BugsLanded++;
-        BugLanded?.Invoke(line);
-        if (HasSecondMonitor) sound.BugAlert();      // without the monitor you have to spot it yourself
-    }
-    float lastTypeTime;
-
-    void FileChanged()
-    {
-        ShipNeedsConfirm = false;
-        if (!TestsAreFresh) return;
-        TestsAreFresh = false;
-        foreach (CodeTest t in Document.tests) t.state = CodeTest.State.NotRun;
-    }
-
-    /// <summary>Click on a line (or press Enter on a bug) to move the caret there.</summary>
-    public bool JumpToLine(int line)
-    {
-        if (!CanType || !Document.JumpTo(line)) return false;
-        sound.Click();
-        return true;
-    }
-
-    public void RunTests()
-    {
-        if (!CanType) return;
-        ShipNeedsConfirm = false;
-        sound.Click();
-        testRun = StartCoroutine(RunTestsRoutine());
-    }
-
-    IEnumerator RunTestsRoutine()
-    {
-        TestsRunning = true;
-        TestProgress = 0;
-        foreach (CodeTest t in Document.tests) { t.state = CodeTest.State.NotRun; t.failedLine = -1; }
-        for (int i = 0; i < Document.tests.Count; i++)
-        {
-            CodeTest test = Document.tests[i];
-            test.state = CodeTest.State.Running;
-            for (float t = 0; t < secondsPerTest; t += Time.deltaTime)
-            {
-                TestProgress = (i + t / secondsPerTest) / Document.tests.Count;
-                yield return null;
-            }
-            Document.Evaluate(test);
-            sound.TestResult(test.state == CodeTest.State.Passed, i);
-        }
-        TestProgress = 1;
-        TestsRunning = false;
-        TestsAreFresh = true;
-    }
-
-    public bool AllTestsPassed => TestsAreFresh && Document.tests.TrueForAll(t => t.state == CodeTest.State.Passed);
-
-    /// <summary>Send the work to the client. Untested or failing work asks once more first.</summary>
-    public void Ship()
-    {
-        if (!CanType) return;
-        if (!AllTestsPassed && !ShipNeedsConfirm)
-        {
-            ShipNeedsConfirm = true;
-            sound.Click();
-            return;
-        }
-        LastInvoice = Invoice.Create(Current, Document.Coverage, Document.LinesDone, Document.LinesToDo, Document.BugCount, TimeUsed);
-        Current.finished = true;
-        Current.stars = LastInvoice.stars;
-        Money += LastInvoice.total;
-        EarnedToday += LastInvoice.total;
-        sound.Ship();
-        Show(Page.Invoice);
-    }
-
-    public bool AllJobsFinished => Array.TrueForAll(contracts, c => c.finished);
-
-    /// <summary>From the invoice: back to the job board, or the end-of-day summary after the last job.</summary>
-    public void NextJob()
-    {
-        sound.Click();
-        Show(AllJobsFinished ? Page.DayDone : Page.JobBoard);
-    }
-
-    public void OpenGear() { sound.Click(); Show(Page.Gear); }
-
-    // ---------- upgrades ----------
-
-    public bool BuyKeyboard()
-    {
-        if (HasKeyboard || Money < keyboardPrice) { sound.Denied(); return false; }
-        Money -= keyboardPrice;
-        HasKeyboard = true;
-        basicKeyboard.SetActive(false);
-        mechanicalKeyboard.SetActive(true);
-        StartCoroutine(DropIn(mechanicalKeyboard.transform));
-        sound.mechanical = true;
-        sound.Purchase();
-        return true;
-    }
-
-    public bool BuySecondMonitor()
-    {
-        if (HasSecondMonitor || Money < monitorPrice) { sound.Denied(); return false; }
-        Money -= monitorPrice;
-        HasSecondMonitor = true;
-        secondMonitor.SetActive(true);
-        StartCoroutine(DropIn(secondMonitor.transform));
-        sound.Purchase();
-        return true;
-    }
-
-    // New gear settles onto the desk instead of just appearing.
-    IEnumerator DropIn(Transform item)
-    {
-        Vector3 end = item.localPosition;
-        for (float t = 0; t < 1; t += Time.deltaTime / 0.6f)
-        {
-            float k = 1 - t;
-            item.localPosition = end + Vector3.up * (0.12f * k * k * k);
-            yield return null;
-        }
-        item.localPosition = end;
-    }
-
-    public void RestoreFocus(float amount) => Focus = Mathf.Min(100, Focus + amount);
-
-    void Show(Page page)
-    {
-        CurrentPage = page;
-        PageChanged?.Invoke();
-    }
+    public void Quit() => Application.Quit();
 }

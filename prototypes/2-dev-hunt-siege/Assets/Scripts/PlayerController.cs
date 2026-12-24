@@ -2,69 +2,77 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-/// <summary>Walking around the office, sitting at the desk, and using things with E.</summary>
+/// <summary>Walking, crouching, looking, the torch, health, sitting at the computer, and using things with E.</summary>
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController : MonoBehaviour
 {
     [Header("Easy things to tweak")]
-    public float walkSpeed = 1.9f;
+    public float walkSpeed = 2.4f;
+    public float runSpeed = 3.9f, crouchSpeed = 1.2f;
+    public float maxHealth = 100;
     [Tooltip("Degrees the view turns per pixel of mouse movement.")]
     public float mouseSensitivity = 0.09f;
-    public float standingFieldOfView = 62f;
-    public float sitDownSeconds = 0.9f;
-    [Tooltip("How much the seated camera leans towards the mouse pointer, in metres.")]
-    public float leanAmount = 0.03f;
-    public float reach = 1.9f;
+    public float standingFieldOfView = 66, aimingFieldOfView = 44, seatFieldOfView = 54;
+    public float sitDownSeconds = 0.55f;
+    public float reach = 2.1f;
 
     [Header("Things in the scene")]
     public GameManager game;
     public Camera view;
-    public CoffeeMachine coffee;
+    public Pistol pistol;
+    public Tablet tablet;
+    public Light torch;
     public Interactable[] interactables;
-    public Transform seatView, seatViewTwoMonitors;
-    public float seatFieldOfView = 41f, seatFieldOfViewTwoMonitors = 44f;
-    public Transform standSpot;
-    public Transform chair, chairTucked, chairPulledOut;
-    public Transform deskMouse;
+    public Transform seatView, standSpot, chair, chairTucked, chairPulledOut;
 
     public bool Seated { get; private set; }
     public bool Moving { get; private set; }               // sitting down or getting up
     public Interactable Target { get; private set; }
+    public float HoldProgress { get; private set; }
+    public float Health { get; private set; }
+    public bool Alive => Health > 0;
+    public bool TorchOn => torch.enabled;
+    public bool Crouching { get; private set; }
+    public bool IsMoving { get; private set; }
+    public bool TabletUp => tablet.Up;
+    public float WalkCycle { get; private set; }
+    public float HurtFlash { get; private set; }
+    public Vector3 HurtFrom { get; private set; }
+    public bool HandsFree => game.Playing && !game.Paused && !Seated && !Moving && Alive;
+    public bool JustFired => Time.time - firedAt < 1.5f;
+    public Vector3 EyePoint => view.transform.position;
+    public Vector3 Chest => Seated || Moving ? view.transform.position + Vector3.down * 0.3f : transform.position + Vector3.up * (Crouching ? 0.75f : 1.2f);
 
     [System.NonSerialized] public bool neverLockCursor;    // used by the automatic test
 
     CharacterController body;
-    float yaw, pitch, walkCycle, nudge;
-    const float EyeHeight = 1.62f;
-    Vector3 deskMouseHome;
-    Vector2 lean;
+    float yaw, pitch, eye = StandEye, firedAt = -9, noiseTimer;
+    const float StandEye = 1.62f, CrouchEye = 0.95f;
+    Vector2 lean, kick;
 
     void Awake()
     {
         body = GetComponent<CharacterController>();
+        Health = maxHealth;
         yaw = transform.eulerAngles.y;
-        pitch = 9f;
-        deskMouseHome = deskMouse.localPosition;
         view.fieldOfView = standingFieldOfView;
         chair.SetPositionAndRotation(chairPulledOut.position, chairPulledOut.rotation);
-        PlaceStandingCamera();
+        PlaceCamera();
     }
 
     void Update()
     {
-        bool walking = game.Playing && !game.Paused && !Seated && !Moving;
-        SetCursor(walking);
-        if (!game.Playing || game.Paused) return;
+        SetCursor(HandsFree);
+        HurtFlash = Mathf.MoveTowards(HurtFlash, 0, Time.deltaTime * 1.4f);
+        if (!game.Playing || game.Paused || !Alive) return;
 
-        if (walking) { Look(); Walk(); FindTarget(); }
-        else Target = null;
+        Keyboard keys = Keyboard.current;
+        if (HandsFree) { Look(); Walk(keys); FindTarget(); Use(keys); }
+        else { Target = null; HoldProgress = 0; IsMoving = false; }
 
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && !Moving)
-        {
-            if (!Seated && Target != null && keyboard.eKey.wasPressedThisFrame) Target.Interact(this);
-            else if (Seated && keyboard.tabKey.wasPressedThisFrame) StandUp();
-        }
+        if (keys == null) return;
+        if (keys.fKey.wasPressedThisFrame && !Seated) { torch.enabled = !torch.enabled; game.sound.Click(); }
+        if (Seated && !Moving && keys.tabKey.wasPressedThisFrame) StandUp();
     }
 
     void LateUpdate()
@@ -84,46 +92,69 @@ public class PlayerController : MonoBehaviour
     void Look()
     {
         if (Mouse.current == null) return;
-        Vector2 move = Mouse.current.delta.ReadValue() * mouseSensitivity;
+        Vector2 move = Mouse.current.delta.ReadValue() * mouseSensitivity * Mathf.Lerp(1, 0.6f, pistol.Aim01);
         yaw += move.x;
-        pitch = Mathf.Clamp(pitch - move.y, -75f, 75f);
+        pitch = Mathf.Clamp(pitch - move.y, -80f, 80f);
     }
 
-    void Walk()
+    void Walk(Keyboard k)
     {
         Vector2 input = Vector2.zero;
-        Keyboard k = Keyboard.current;
+        bool run = false;
         if (k != null)
         {
-            if (k.wKey.isPressed || k.upArrowKey.isPressed) input.y += 1;
-            if (k.sKey.isPressed || k.downArrowKey.isPressed) input.y -= 1;
-            if (k.dKey.isPressed || k.rightArrowKey.isPressed) input.x += 1;
-            if (k.aKey.isPressed || k.leftArrowKey.isPressed) input.x -= 1;
+            if (k.wKey.isPressed) input.y += 1;
+            if (k.sKey.isPressed) input.y -= 1;
+            if (k.dKey.isPressed) input.x += 1;
+            if (k.aKey.isPressed) input.x -= 1;
+            Crouching = k.leftCtrlKey.isPressed || k.cKey.isPressed;
+            run = k.leftShiftKey.isPressed && input.y > 0 && !Crouching && !pistol.Aiming && !TabletUp;
         }
         input = Vector2.ClampMagnitude(input, 1f);
+        float speed = Crouching ? crouchSpeed : run ? runSpeed : walkSpeed * (pistol.Aiming ? 0.6f : 1);
         transform.rotation = Quaternion.Euler(0, yaw, 0);
+        body.height = Crouching ? 1.1f : 1.7f;
+        body.center = Vector3.up * (body.height / 2 + 0.02f);
         Vector3 before = transform.position;
-        body.Move((transform.TransformDirection(new Vector3(input.x, 0, input.y)) * walkSpeed + Vector3.down * 2f) * Time.deltaTime);
+        body.Move((transform.TransformDirection(new Vector3(input.x, 0, input.y)) * speed + Vector3.down * 5f) * Time.deltaTime);
 
         Vector3 moved = transform.position - before;
         moved.y = 0;
-        float oldCycle = walkCycle;
-        walkCycle += moved.magnitude * 1.45f;               // steps per metre
-        if (Mathf.Floor(walkCycle) > Mathf.Floor(oldCycle)) game.sound.Footstep();
-        PlaceStandingCamera();
+        IsMoving = moved.magnitude > 0.4f * Time.deltaTime;
+        float old = WalkCycle;
+        WalkCycle += moved.magnitude * 1.25f;               // steps per metre
+        if (Mathf.Floor(WalkCycle) > Mathf.Floor(old))
+        {
+            game.sound.Footstep(Crouching ? 0.25f : run ? 1f : 0.6f);
+            game.Noise(transform.position, Crouching ? 0.8f : run ? 8f : 3.5f);
+        }
+        eye = Mathf.MoveTowards(eye, Crouching ? CrouchEye : StandEye, Time.deltaTime * 3.5f);
+        PlaceCamera();
+        view.fieldOfView = Mathf.Lerp(standingFieldOfView, aimingFieldOfView, pistol.Aim01);
     }
 
-    void PlaceStandingCamera()
+    void PlaceCamera()
     {
-        float bob = Mathf.Abs(Mathf.Sin(walkCycle * Mathf.PI)) * 0.018f;
-        view.transform.SetPositionAndRotation(transform.position + Vector3.up * (EyeHeight - bob), Quaternion.Euler(pitch, yaw, 0));
+        kick = Vector2.Lerp(kick, Vector2.zero, 1 - Mathf.Exp(-9 * Time.deltaTime));
+        float bob = Mathf.Abs(Mathf.Sin(WalkCycle * Mathf.PI)) * 0.022f;
+        view.transform.SetPositionAndRotation(transform.position + Vector3.up * (eye - bob), Quaternion.Euler(pitch - kick.x, yaw + kick.y, HurtFlash * 1.5f));
     }
+
+    /// <summary>The gun jumps. Part of the kick stays, so the player has to pull the aim back down.</summary>
+    public void Recoil(float up, float side)
+    {
+        kick += new Vector2(up * 0.7f, side);
+        pitch = Mathf.Clamp(pitch - up * 0.3f, -80, 80);
+    }
+
+    public void MarkFired() => firedAt = Time.time;
 
     // The thing closest to the middle of the view wins.
     void FindTarget()
     {
+        Interactable old = Target;
         Target = null;
-        float best = 32f;
+        float best = 26f;
         foreach (Interactable item in interactables)
         {
             if (string.IsNullOrEmpty(item.Prompt)) continue;
@@ -133,27 +164,48 @@ public class PlayerController : MonoBehaviour
             best = angle;
             Target = item;
         }
+        if (Target != old) HoldProgress = 0;
     }
 
-    // ---------- at the desk ----------
+    void Use(Keyboard k)
+    {
+        if (k == null || Target == null) return;
+        if (Target.HoldSeconds <= 0) { if (k.eKey.wasPressedThisFrame) Target.Interact(this); return; }
+        HoldProgress = k.eKey.isPressed ? HoldProgress + Time.deltaTime / Target.HoldSeconds : 0;
+        if (HoldProgress < 1) return;
+        HoldProgress = 0;
+        Target.Interact(this);
+    }
+
+    // ---------- health ----------
+
+    public void Hurt(float amount, Vector3 from)
+    {
+        if (!Alive || !game.Playing) return;
+        Health = Mathf.Max(0, Health - amount);
+        HurtFrom = from;
+        if (amount > 3) { HurtFlash = 1; game.sound.PlayerHurt(); } else HurtFlash = Mathf.Max(HurtFlash, 0.5f);
+        if (Health <= 0) game.PlayerDied();
+    }
+
+    public void Heal(float amount) => Health = Mathf.Min(maxHealth, Health + amount);
+
+    // ---------- at the computer ----------
 
     public void SitDown() { if (!Seated && !Moving) StartCoroutine(SitRoutine()); }
     public void StandUp() { if (Seated && !Moving) StartCoroutine(StandRoutine()); }
-
-    Transform SeatPose => game.HasSecondMonitor ? seatViewTwoMonitors : seatView;
-    float SeatFov => game.HasSecondMonitor ? seatFieldOfViewTwoMonitors : seatFieldOfView;
 
     IEnumerator SitRoutine()
     {
         Moving = true;
         Target = null;
+        torch.enabled = false;
         body.enabled = false;
-        game.sound.ChairRoll();
         lean = Vector2.zero;
-        yield return Glide(SeatPose.position, SeatPose.rotation, SeatFov, chairTucked);
+        game.sound.ChairRoll();
+        yield return Glide(seatView.position, seatView.rotation, seatFieldOfView, chairTucked);
         Seated = true;
         Moving = false;
-        coffee.PutMugOnDesk();
     }
 
     IEnumerator StandRoutine()
@@ -163,10 +215,9 @@ public class PlayerController : MonoBehaviour
         game.sound.ChairRoll();
         transform.position = standSpot.position;
         yaw = standSpot.eulerAngles.y;
-        pitch = 6f;
-        walkCycle = 0;
-        yield return Glide(standSpot.position + Vector3.up * EyeHeight, Quaternion.Euler(pitch, yaw, 0), standingFieldOfView, chairPulledOut);
-        transform.rotation = Quaternion.Euler(0, yaw, 0);
+        pitch = 0;
+        eye = StandEye;
+        yield return Glide(standSpot.position + Vector3.up * StandEye, Quaternion.Euler(0, yaw, 0), standingFieldOfView, chairPulledOut);
         body.enabled = true;
         Moving = false;
     }
@@ -190,30 +241,18 @@ public class PlayerController : MonoBehaviour
         chair.SetPositionAndRotation(chairGoal.position, chairGoal.rotation);
     }
 
-    /// <summary>A tiny bump of the camera for each key press.</summary>
-    public void Nudge() => nudge = Mathf.Min(nudge + 0.35f, 1f);
-
     void PlaceSeatedCamera()
     {
-        nudge = Mathf.MoveTowards(nudge, 0, Time.unscaledDeltaTime * 5f);
         Vector2 pointer = Vector2.zero;
         if (Mouse.current != null)
         {
             Vector2 m = Mouse.current.position.ReadValue();
             pointer = new Vector2(Mathf.Clamp(m.x / Screen.width * 2 - 1, -1, 1), Mathf.Clamp(m.y / Screen.height * 2 - 1, -1, 1));
         }
-        lean = Vector2.Lerp(lean, pointer, 1 - Mathf.Exp(-3f * Time.deltaTime));
-
-        float time = Time.time;
-        Vector3 sway = new Vector3(Mathf.Sin(time * 0.53f) * 0.0022f, Mathf.Sin(time * 1.1f) * 0.0022f, 0);   // breathing
-        Vector3 offset = new Vector3(lean.x * leanAmount, lean.y * leanAmount * 0.5f - nudge * 0.0012f, 0) + sway;
-        Quaternion turn = Quaternion.Euler(-lean.y * 0.9f + nudge * 0.06f, lean.x * 1.4f, Mathf.Sin(time * 0.37f) * 0.12f);
+        lean = Vector2.Lerp(lean, pointer, 1 - Mathf.Exp(-4f * Time.deltaTime));
+        Vector3 breathe = new Vector3(Mathf.Sin(Time.time * 0.53f), Mathf.Sin(Time.time * 1.1f), 0) * 0.002f;
         view.transform.SetPositionAndRotation(
-            Vector3.Lerp(view.transform.position, SeatPose.position + SeatPose.rotation * offset, 1 - Mathf.Exp(-14f * Time.deltaTime)),
-            SeatPose.rotation * turn);
-        view.fieldOfView = Mathf.Lerp(view.fieldOfView, SeatFov, 1 - Mathf.Exp(-4f * Time.deltaTime));
-
-        // The mouse on the desk follows your real one.
-        deskMouse.localPosition = deskMouseHome + new Vector3(lean.x * 0.045f, 0, lean.y * 0.03f);
+            seatView.position + seatView.rotation * (new Vector3(lean.x * 0.03f, lean.y * 0.012f, 0) + breathe),
+            seatView.rotation * Quaternion.Euler(-lean.y * 1.2f, lean.x * 3f, HurtFlash * 2));
     }
 }

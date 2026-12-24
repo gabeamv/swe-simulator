@@ -124,28 +124,6 @@ public static class MeshFactory
         return Store(key, v, n, uv, t);
     }
 
-    /// <summary>A wavy hanging cloth, seen from both sides.</summary>
-    public static Mesh Curtain(string key, float width, float height, int folds)
-    {
-        key = "curtain " + key;
-        var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
-        int cols = folds * 10, rows = 8;
-        for (int r = 0; r <= rows; r++)
-            for (int c = 0; c <= cols; c++)
-            {
-                float x = c / (float)cols, y = r / (float)rows, a = x * folds * Mathf.PI * 2;
-                float depth = Mathf.Lerp(0.045f, 0.028f, y) * (0.8f + 0.2f * Mathf.Sin(c * 0.37f));
-                float flare = 1f + (1 - y) * 0.12f;
-                v.Add(new Vector3((x - 0.5f) * width * flare, y * height, Mathf.Sin(a) * depth));
-                float slope = Mathf.Cos(a) * depth * folds * Mathf.PI * 2 / width;
-                n.Add(new Vector3(slope, 0, -1).normalized);
-                uv.Add(new Vector2(x * width * 2, y * height));
-            }
-        for (int r = 0; r < rows; r++)
-            for (int c = 0; c < cols; c++) { int q = r * (cols + 1) + c, w = cols + 1; t.AddRange(new[] { q, q + w, q + w + 1, q, q + w + 1, q + 1 }); }
-        return Store(key, v, n, uv, t);
-    }
-
     public static Mesh Plane(float w, float d, float tile = 1f)
     {
         string key = $"plane {w} {d} {tile}";
@@ -195,63 +173,81 @@ public static class MeshFactory
         return Store(key, v, n, uv, t);
     }
 
-    static void AddLeaf(List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> t, Vector3 c, Vector3 dir, Vector3 side, float size, Vector3 normal, float shade)
+    static void AddLeaf(List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> t, Vector3 c, Vector3 dir, Vector3 side, float size, Vector3 normal, float shade, float wide = 0.28f)
     {
         int q = v.Count;
-        v.Add(c - dir * size * 0.5f); v.Add(c - side * size * 0.28f); v.Add(c + dir * size * 0.5f); v.Add(c + side * size * 0.28f);
+        v.Add(c - dir * size * 0.5f); v.Add(c - side * size * wide); v.Add(c + dir * size * 0.5f); v.Add(c + side * size * wide);
         for (int i = 0; i < 4; i++) { n.Add(normal); uv.Add(new Vector2(shade * 0.98f + 0.01f, 0.5f)); }
         t.AddRange(new[] { q, q + 1, q + 2, q, q + 2, q + 3 });
     }
 
-    /// <summary>Grass blades over a rectangle.</summary>
-    public static Mesh Grass(string key, float w, float d, int count, float height, int seed)
+    /// <summary>A plain box whose texture is laid out in world metres, so planks line up between wall pieces.</summary>
+    public static Mesh Slab(Vector3 size, Vector3 centre)
     {
-        var rng = new System.Random(seed);
-        float R() => (float)rng.NextDouble();
+        string key = $"slab {size.x:0.###} {size.y:0.###} {size.z:0.###} at {centre.x:0.###} {centre.y:0.###} {centre.z:0.###}";
+        if (cache.TryGetValue(key, out Mesh m)) return m;
+        Vector3 h = size / 2;
         var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
-        for (int i = 0; i < count; i++)
-        {
-            float z = R(); z = z * z;                                     // more blades close to the window
-            Vector3 p = new Vector3((R() - 0.5f) * w, 0, z * d);
-            float a = R() * Mathf.PI, h = height * (0.6f + 0.8f * R()), wide = 0.006f + 0.010f * z;
-            Vector3 s = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * wide;
-            int q = v.Count;
-            v.Add(p - s); v.Add(p + new Vector3((R() - 0.5f) * h * 0.7f, h, (R() - 0.5f) * h * 0.7f)); v.Add(p + s);
-            bool stripe = Mathf.FloorToInt((p.x + 100) / 1.1f) % 2 == 0;  // mower stripes
-            float shade = (stripe ? 0.62f : 0.30f) + 0.3f * R();
-            for (int k = 0; k < 3; k++) { n.Add(new Vector3(0, 1, -0.2f).normalized); uv.Add(new Vector2(shade, 0.5f)); }
-            t.AddRange(new[] { q, q + 1, q + 2 });
-        }
-        return Store("grass " + key, v, n, uv, t);
+        for (int axis = 0; axis < 3; axis++)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                int a = (axis + 1) % 3, b = (axis + 2) % 3, q = v.Count;
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector3 p = Vector3.zero;
+                    p[axis] = side * h[axis]; p[a] = i < 2 ? -h[a] : h[a]; p[b] = i % 2 == 0 ? -h[b] : h[b];
+                    Vector3 w = p + centre, normal = Vector3.zero;
+                    normal[axis] = side;
+                    v.Add(p); n.Add(normal);
+                    uv.Add(axis == 0 ? new Vector2(w.z, w.y) : axis == 1 ? new Vector2(w.x, w.z) : new Vector2(w.x, w.y));
+                }
+                if (side > 0) t.AddRange(new[] { q, q + 2, q + 3, q, q + 3, q + 1 });
+                else t.AddRange(new[] { q, q + 3, q + 2, q, q + 1, q + 3 });
+            }
+        return Store(key, v, n, uv, t);
     }
 
-    /// <summary>House plant leaves: long curved blades that arch out from the middle.</summary>
-    public static Mesh Plant(string key, int leaves, float length, float width, float lift, int seed)
+    /// <summary>The triangle of wall under a pitched roof, facing both ways along x.</summary>
+    public static Mesh Gable(float width, float height)
     {
-        key = "plant " + key;
+        string key = $"gable {width} {height}";
+        if (cache.TryGetValue(key, out Mesh m)) return m;
+        var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>();
+        for (int side = -1; side <= 1; side += 2)
+            foreach (Vector3 p in new[] { new Vector3(0, 0, -width / 2), new Vector3(0, height, 0), new Vector3(0, 0, width / 2) })
+            { v.Add(p + Vector3.right * side * 0.05f); n.Add(Vector3.right * side); uv.Add(new Vector2(p.z, p.y)); }
+        return Store(key, v, n, uv, new List<int> { 0, 2, 1, 3, 4, 5 });
+    }
+
+    /// <summary>A tall fir: rings of drooping branches with a bare lower trunk (the trunk is a separate mesh).</summary>
+    public static Mesh Fir(string key, float height, float radius, int seed)
+    {
+        key = "fir " + key;
         if (cache.TryGetValue(key, out Mesh m)) return m;
         var rng = new System.Random(seed);
         float R() => (float)rng.NextDouble();
         var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
-        const int cuts = 9;
-        for (int i = 0; i < leaves; i++)
+        const int rings = 15;
+        for (int ring = 0; ring < rings; ring++)
         {
-            float a = i * 2.4f + R() * 0.5f, len = length * (0.65f + 0.45f * R()), up = lift * (0.55f + 0.75f * R()), shade = 0.2f + 0.7f * R();
-            Vector3 outDir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)), side = new Vector3(-outDir.z, 0, outDir.x);
-            int first = v.Count;
-            for (int c = 0; c <= cuts; c++)
+            float k = ring / (float)(rings - 1), y = Mathf.Lerp(height * 0.2f, height * 0.99f, k), reach = radius * Mathf.Pow(1 - k, 0.8f) + 0.18f;
+            int branches = Mathf.RoundToInt(Mathf.Lerp(11, 5, k));
+            for (int b = 0; b < branches; b++)
             {
-                float k = c / (float)cuts;
-                float w = width * Mathf.Pow(Mathf.Max(0, Mathf.Sin(Mathf.PI * Mathf.Pow(Mathf.Lerp(0.04f, 1f, k), 1.35f))), 0.8f) + 0.0015f;
-                Vector3 mid = outDir * (len * k * Mathf.Lerp(0.5f, 1f, k)) + Vector3.up * (len * (up * k * 1.9f - k * k * k * 1.1f * up));
-                Vector3 fold = Vector3.up * w * 0.25f;
-                Vector3 slope = (Vector3.up + outDir * (k - 0.35f) * 1.2f).normalized;
-                v.Add(mid - side * w + fold); v.Add(mid); v.Add(mid + side * w + fold);
-                n.Add((slope + side * 0.35f).normalized); n.Add(slope); n.Add((slope - side * 0.35f).normalized);
-                uv.Add(new Vector2(shade, 0.5f)); uv.Add(new Vector2(Mathf.Clamp01(shade + 0.12f), 0.5f)); uv.Add(new Vector2(shade, 0.5f));
+                float a = (b + R() * 0.7f) * Mathf.PI * 2 / branches + ring * 1.3f, len = reach * (0.65f + 0.5f * R());
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)), side = new Vector3(-dir.z, 0, dir.x), from = Vector3.up * (y + R() * 0.3f);
+                Vector3 tip = from + dir * len + Vector3.down * len * (0.35f + 0.2f * R());
+                // Each branch is a fan of thin needles bunches along a spine.
+                const int bunches = 13;
+                for (int c = 0; c < bunches; c++)
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        float f = (c + 0.6f) / bunches;
+                        Vector3 p = Vector3.Lerp(from, tip, f);
+                        Vector3 needle = (dir * 0.8f + side * s * 0.8f + Vector3.down * 0.45f).normalized;
+                        AddLeaf(v, n, uv, t, p + needle * len * 0.16f, needle, Vector3.Cross(needle, Vector3.up).normalized, len * 0.32f * (1.15f - f * 0.5f), (dir + Vector3.up * 0.6f).normalized, R() * 0.8f, 0.075f);
+                    }
             }
-            for (int c = 0; c < cuts; c++)
-                for (int s = 0; s < 2; s++) { int q = first + c * 3 + s; t.AddRange(new[] { q, q + 3, q + 4, q, q + 4, q + 1 }); }
         }
         return Store(key, v, n, uv, t);
     }

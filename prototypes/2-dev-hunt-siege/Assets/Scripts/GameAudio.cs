@@ -4,124 +4,170 @@ using UnityEngine;
 
 /// <summary>
 /// Every sound in the game, made with maths when the game starts (there are no audio files).
-/// Each "Make" call fills a clip sample by sample: noise for clicks, sine waves for tones.
+/// Sounds in the house are 3D, so the player can hear where somebody is.
 /// </summary>
 public class GameAudio : MonoBehaviour
 {
     [Range(0, 1)] public float effectsVolume = 0.8f;
-    [Range(0, 1)] public float musicVolume = 0.16f;
-    [Range(0, 1)] public float gardenVolume = 0.22f;
-    public AudioSource coffeeSpeaker, radioSpeaker, windowSpeaker, computerSpeaker;
-
-    [NonSerialized] public bool mechanical;
-    public bool MusicOn { get; private set; } = true;
+    [Range(0, 1)] public float rainVolume = 0.30f;
+    [Range(0, 1)] public float droneVolume = 0.30f;
+    public GameManager game;
+    public AudioSource generatorSpeaker, computerSpeaker, tvSpeaker, sprinklerSpeaker;
 
     const int Rate = 44100;
-    AudioSource[] speakers;
-    int nextSpeaker;
-    AudioClip[] softKeys, clackKeys, steps;
-    AudioClip space, tick, chime, wrong, right, fix, alert, ship, cash, denied, roll, sip, mug, star;
-    System.Random rng = new System.Random(7);
-    int lastKey = -1;
+    AudioSource[] flat, placed;
+    AudioSource rain, drone, radioHiss, radioVoice;
+    int nextFlat, nextPlaced;
+    AudioClip[] steps, creaks, bangs;
+    AudioClip tick, snap, done, beep, denied, switchOn, pickup, roll, alarm, clear, hurt, shout, shot, enemyShot, empty, reload, hit, ricochet, heavyStep,
+        metal, doorBreak, slam, shutter, strobe, zap, stairs, body, powerDown, powerUp;
+    readonly System.Random rng = new System.Random(7);
+    float nextCreak = 9, radioNoise, radioTalk;
 
     void Awake()
     {
-        // Pitch belongs to a speaker, not a clip, so a small pool lets sounds overlap without bending each other.
-        speakers = new AudioSource[10];
-        for (int i = 0; i < speakers.Length; i++) speakers[i] = gameObject.AddComponent<AudioSource>();
-
-        softKeys = new AudioClip[7];
-        clackKeys = new AudioClip[7];
-        for (int i = 0; i < 7; i++)
+        flat = new AudioSource[8];
+        for (int i = 0; i < flat.Length; i++) flat[i] = gameObject.AddComponent<AudioSource>();
+        placed = new AudioSource[16];
+        for (int i = 0; i < placed.Length; i++)
         {
-            softKeys[i] = MakeKey("key soft " + i, 0.075f, 180 + i * 16, 0.10f, 0.42f);
-            clackKeys[i] = MakeKey("key clack " + i, 0.11f, 320 + i * 27, 0.34f, 0.62f);
+            placed[i] = new GameObject("3D sound " + i).AddComponent<AudioSource>();
+            placed[i].transform.SetParent(transform);
+            placed[i].spatialBlend = 1;
+            placed[i].rolloffMode = AudioRolloffMode.Linear;
+            placed[i].dopplerLevel = 0;
+            placed[i].spread = 20;
         }
-        space = MakeKey("space bar", 0.13f, 120, 0.14f, 0.6f);
-        steps = new AudioClip[4];
-        for (int i = 0; i < 4; i++) steps[i] = MakeStep(i);
 
-        tick = Tone("tick", 0.09f, 0.16f, 55, 1250);
-        chime = Tone("line done", 0.32f, 0.17f, 13, 784, 1568);
-        right = Tone("pass", 0.28f, 0.2f, 12, 660, 1320);
-        wrong = Tone("fail", 0.34f, 0.26f, 10, 196, 207);
-        alert = Notes("bug alert", 0.1f, 0.2f, 988, 740);
-        fix = Notes("bug fixed", 0.07f, 0.2f, 660, 880, 1175);
-        ship = Notes("ship", 0.1f, 0.22f, 523, 659, 784, 1047);
-        cash = Notes("purchase", 0.08f, 0.22f, 784, 1175, 1568);
-        denied = Tone("denied", 0.18f, 0.2f, 16, 165);
-        star = Tone("star", 0.5f, 0.2f, 8, 880, 1760, 2640);
-        roll = Noise("chair", 0.7f, t => Mathf.Sin(Mathf.PI * t) * 0.14f, 0.06f);
-        sip = Noise("sip", 0.55f, t => Mathf.Sin(Mathf.PI * t) * 0.12f * (0.6f + 0.4f * Mathf.Sin(t * 90)), 0.45f);
-        mug = MakeKey("mug", 0.16f, 900, 0.15f, 0.4f);
+        steps = new AudioClip[4]; creaks = new AudioClip[3]; bangs = new AudioClip[3];
+        for (int i = 0; i < 4; i++) steps[i] = Thump("step " + i, 0.17f, 72 + i * 7, 32, 0.5f, 0.05f);
+        for (int i = 0; i < 3; i++) creaks[i] = Creak(i);
+        for (int i = 0; i < 3; i++) bangs[i] = Thump("door bang " + i, 0.4f, 58 + i * 9, 13, 0.75f, 0.10f);
+        heavyStep = Thump("heavy step", 0.26f, 48, 20, 0.8f, 0.05f);
+        tick = Tone("tick", 0.06f, 0.14f, 70, 1250);
+        snap = Notes("snap", 0.05f, 0.14f, 520, 780);
+        done = Notes("task done", 0.09f, 0.16f, 440, 554, 659);
+        beep = Notes("alert", 0.12f, 0.14f, 880, 880);
+        denied = Tone("denied", 0.18f, 0.18f, 16, 165, 174);
+        switchOn = Thump("switch", 0.09f, 300, 70, 0.35f, 0.4f);
+        pickup = Notes("bullets", 0.05f, 0.14f, 1900, 2300, 2100);
+        roll = Noise("chair", 0.6f, t => Mathf.Sin(Mathf.PI * t) * 0.13f, 0.06f);
+        alarm = Notes("contact", 0.32f, 0.2f, 233, 220, 233, 220);
+        clear = Notes("wave over", 0.4f, 0.13f, 220, 277, 330);
+        hurt = Thump("hurt", 0.35f, 95, 12, 0.7f, 0.08f);
+        shout = Voice("shout", 0.45f, 150, 0.6f);
+        shot = Gun("pistol", 0.75f, 0.9f, 9);
+        enemyShot = Gun("enemy pistol", 0.7f, 0.8f, 7);
+        empty = Thump("empty click", 0.05f, 900, 110, 0.35f, 0.6f);
+        reload = Reloading();
+        hit = Thump("hit", 0.16f, 130, 30, 0.6f, 0.25f);
+        ricochet = Noise("wall hit", 0.18f, t => Mathf.Exp(-t * 7) * 0.32f, 0.35f);
+        metal = Ring("metal", 0.7f, 0.35f, 6, 311, 487, 823, 1290);
+        doorBreak = Mix("door break", Thump("a", 0.9f, 46, 6, 0.8f, 0.12f), Crackle("b", 0.9f, 0.5f));
+        slam = Mix("slam", Thump("a", 0.8f, 52, 8, 0.8f, 0.16f), Ring("b", 0.8f, 0.15f, 9, 190, 402));
+        shutter = Rattle("shutter", 0.9f, 26, 0.3f);
+        strobe = Noise("strobe", 0.8f, t => (Mathf.Repeat(t * 12, 1) < 0.5f ? 0.14f : 0.05f) * (1 - t), 0.5f);
+        zap = Zapping();
+        stairs = Mix("stairs", Rattle("a", 1.1f, 13, 0.6f), Thump("b", 1.1f, 44, 5, 0.6f, 0.1f));
+        body = Thump("body fall", 0.5f, 55, 11, 0.75f, 0.06f);
+        powerDown = Sweep("power down", 1.8f, 190, 28);
+        powerUp = Sweep("power up", 1.6f, 30, 120);
 
-        Loop(coffeeSpeaker, MakeBrewing(), 0.5f, false);
-        Loop(radioSpeaker, MakeMusic(), musicVolume, true);
-        Loop(windowSpeaker, MakeGarden(), gardenVolume, true);
-        Loop(computerSpeaker, MakeHum(), 0.12f, true);
+        rain = Loop(gameObject.AddComponent<AudioSource>(), Rain(), 0, true);
+        drone = Loop(gameObject.AddComponent<AudioSource>(), Drone(), 0, true);
+        radioHiss = Loop(gameObject.AddComponent<AudioSource>(), Hum("hiss", 2, 0.5f, 0, 0.5f), 0, true);
+        radioVoice = Loop(gameObject.AddComponent<AudioSource>(), Babble("radio voice", 6, 135, 0.4f), 0, true);
+        Loop(generatorSpeaker, Motor(), 0.5f, true);
+        Loop(computerSpeaker, Hum("fans", 3, 0.03f, 118, 1.1f), 0.12f, true);
+        Loop(tvSpeaker, Babble("television", 8, 190, 0.5f), 0.9f, false);
+        Loop(sprinklerSpeaker, Hum("water", 2, 0.3f, 0, 0.6f), 0.5f, false);
+    }
+
+    void Update()
+    {
+        bool cellar = game.player.transform.position.y < -1.5f;
+        float dt = Time.deltaTime;
+        rain.volume = Mathf.MoveTowards(rain.volume, rainVolume * (cellar ? 0.35f : 1f), dt * 0.4f);
+
+        // The drone grows when somebody is close, whether the player has noticed them or not.
+        float danger = game.Now == GameManager.Phase.Assault ? 0.25f : 0.08f;
+        foreach (Enemy e in game.enemies)
+            if (!e.Dead) danger = Mathf.Max(danger, Mathf.InverseLerp(24, 4, Vector3.Distance(e.transform.position, game.player.transform.position)));
+        drone.volume = Mathf.MoveTowards(drone.volume, danger * droneVolume, dt * 0.12f);
+        drone.pitch = Mathf.Lerp(0.85f, 1.15f, danger);
+
+        radioHiss.volume = Mathf.MoveTowards(radioHiss.volume, radioNoise * 0.09f, dt);
+        radioVoice.volume = Mathf.MoveTowards(radioVoice.volume, radioTalk * 0.22f, dt);
+
+        nextCreak -= dt;
+        if (nextCreak > 0) return;
+        nextCreak = UnityEngine.Random.Range(9f, 22f);
+        Vector3 off = UnityEngine.Random.onUnitSphere * 5; off.y = 2;
+        Place(creaks[UnityEngine.Random.Range(0, 3)], game.player.transform.position + off, 0.35f, UnityEngine.Random.Range(0.8f, 1.1f), 14);
     }
 
     // ---------- things other scripts call ----------
 
-    public void KeyPress(int key)
-    {
-        AudioClip[] set = mechanical ? clackKeys : softKeys;
-        int pick = key % set.Length;
-        if (pick == lastKey) pick = (pick + 1) % set.Length;       // never the same sound twice in a row
-        lastKey = pick;
-        Play(set[pick], UnityEngine.Random.Range(0.75f, 1f), UnityEngine.Random.Range(0.94f, 1.07f));
-    }
-    public void SpaceBar() => Play(space, 0.9f, UnityEngine.Random.Range(0.95f, 1.05f));
-    /// <summary>The chime climbs slowly as the file gets cleaner.</summary>
-    public void LineDone(float coverage) => Play(chime, 0.55f, Mathf.Pow(2f, Mathf.Floor(coverage * 7f) * 2f / 12f) * 0.75f);
-    public void FileDone() => Play(ship, 0.6f, 0.75f);
-    public void BugFixed() => Play(fix, 0.8f, 1f);
-    public void BugAlert() => Play(alert, 0.7f, 1f);
-    public void Click() => Play(tick, 0.7f, 1f);
-    public void ReceiptLine() => Play(tick, 0.8f, 0.7f);
-    public void TestResult(bool passed, int index) => Play(passed ? right : wrong, 0.8f, passed ? 1f + index * 0.06f : 1f);
-    public void Ship() => Play(ship, 0.9f, 1f);
-    public void Purchase() => Play(cash, 0.9f, 1f);
-    public void Denied() => Play(denied, 0.8f, 1f);
-    public void Star(int index) => Play(star, 0.6f, 0.8f + index * 0.1f);
-    public void Footstep() => Play(steps[UnityEngine.Random.Range(0, steps.Length)], 0.55f, UnityEngine.Random.Range(0.92f, 1.08f));
-    public void ChairRoll() => Play(roll, 1f, 1f);
-    public void Sip() => Play(sip, 1f, 1f);
-    public void MugDown() => Play(mug, 0.6f, 0.9f);
-    public void StartBrewing() => coffeeSpeaker.Play();
-    public void StopBrewing() => StartCoroutine(FadeOut(coffeeSpeaker));
+    public void Click() => Play(tick, 0.7f);
+    public void Snap() => Play(snap, 0.8f);
+    public void Done() => Play(done, 0.9f);
+    public void Beep() => Play(beep, 0.55f);
+    public void Denied() => Play(denied, 0.8f);
+    public void Switch() => Play(switchOn, 0.9f);
+    public void Pickup() => Play(pickup, 0.8f);
+    public void ChairRoll() => Play(roll, 0.8f);
+    public void Alarm() => Play(alarm, 0.9f);
+    public void WaveClear() => Play(clear, 0.9f);
+    public void PlayerHurt() => Play(hurt, 1f);
+    public void PlayerShot() => Play(shot, 0.8f, UnityEngine.Random.Range(0.96f, 1.04f));
+    public void EmptyClick() => Play(empty, 0.9f);
+    public void Reload() => Play(reload, 0.8f);
+    public void PowerDown() => Play(powerDown, 0.9f);
+    public void PowerUp() => Play(powerUp, 0.9f);
+    public void Footstep(float loud) => Play(steps[UnityEngine.Random.Range(0, 4)], loud * 0.5f, UnityEngine.Random.Range(0.92f, 1.08f));
+    public void RadioNoise(float hiss, float voice) { radioNoise = hiss; radioTalk = voice; }
 
-    public void ToggleMusic()
-    {
-        MusicOn = !MusicOn;
-        radioSpeaker.volume = MusicOn ? musicVolume : 0;
-        Click();
-    }
+    public void EnemyStep(Vector3 at, bool inside, bool heavy) => Place(heavy ? heavyStep : steps[UnityEngine.Random.Range(0, 4)], at, inside ? 1f : 0.5f, UnityEngine.Random.Range(0.72f, 0.84f), inside ? 17 : 13);
+    public void EnemyShot(Vector3 at) => Place(enemyShot, at, 0.9f, UnityEngine.Random.Range(0.94f, 1.05f), 45);
+    public void Shout(Vector3 at) => Place(shout, at, 0.8f, UnityEngine.Random.Range(0.85f, 1.1f), 22);
+    public void Ricochet(Vector3 at) => Place(ricochet, at, 0.7f, UnityEngine.Random.Range(0.8f, 1.2f), 20);
+    public void BulletHit(Vector3 at) => Place(hit, at, 1f, 1, 25);
+    public void BodyFall(Vector3 at) => Place(body, at, 1f, 0.95f, 22);
+    public void DoorBang(Vector3 at) => Place(bangs[UnityEngine.Random.Range(0, 3)], at, 1f, UnityEngine.Random.Range(0.9f, 1.1f), 26);
+    public void Metal(Vector3 at) => Place(metal, at, 0.8f, UnityEngine.Random.Range(0.8f, 1.1f), 24);
+    public void DoorBreak(Vector3 at) => Place(doorBreak, at, 1f, 1, 32);
+    public void Slam(Vector3 at) => Place(slam, at, 1f, 1, 32);
+    public void ShutterRoll(Vector3 at) => Place(shutter, at, 0.9f, 1, 28);
+    public void Strobe(Vector3 at) => Place(strobe, at, 1f, 1, 24);
+    public void Zap(Vector3 at) => Place(zap, at, 0.9f, 1, 28);
+    public void StairsFall(Vector3 at) => Place(stairs, at, 1f, 1, 30);
 
-    IEnumerator FadeOut(AudioSource source)
+    void Play(AudioClip clip, float volume, float pitch = 1)
     {
-        float full = source.volume;
-        for (float t = 1; t > 0; t -= Time.deltaTime / 0.5f) { source.volume = full * t; yield return null; }
-        source.Stop();
-        source.volume = full;
-    }
-
-    void Play(AudioClip clip, float volume, float pitch)
-    {
-        AudioSource s = speakers[nextSpeaker];
-        nextSpeaker = (nextSpeaker + 1) % speakers.Length;
-        s.clip = clip;
-        s.pitch = pitch;
-        s.volume = volume * effectsVolume;
+        AudioSource s = flat[nextFlat];
+        nextFlat = (nextFlat + 1) % flat.Length;
+        s.clip = clip; s.pitch = pitch; s.volume = volume * effectsVolume;
         s.Play();
     }
 
-    static void Loop(AudioSource source, AudioClip clip, float volume, bool playNow)
+    void Place(AudioClip clip, Vector3 at, float volume, float pitch, float range)
     {
-        source.clip = clip;
-        source.loop = true;
-        source.volume = volume;
+        AudioSource s = placed[nextPlaced];
+        nextPlaced = (nextPlaced + 1) % placed.Length;
+        // A floor in between swallows part of the sound.
+        if (Mathf.Abs(at.y - game.player.transform.position.y) > 2.2f) volume *= 0.6f;
+        s.transform.position = at;
+        s.minDistance = 1.5f; s.maxDistance = range;
+        s.clip = clip; s.pitch = pitch; s.volume = volume * effectsVolume;
+        s.Play();
+    }
+
+    static AudioSource Loop(AudioSource source, AudioClip clip, float volume, bool playNow)
+    {
+        source.clip = clip; source.loop = true; source.volume = volume;
+        source.playOnAwake = false;
         if (playNow) source.Play();
+        return source;
     }
 
     // ---------- making the clips ----------
@@ -130,78 +176,168 @@ public class GameAudio : MonoBehaviour
 
     AudioClip Make(string name, float[] data)
     {
+        // Nothing may be louder than 0.9, whatever the recipe says.
+        float peak = 0;
+        foreach (float f in data) peak = Mathf.Max(peak, Mathf.Abs(f));
+        if (peak > 0.9f) for (int i = 0; i < data.Length; i++) data[i] *= 0.9f / peak;
         AudioClip clip = AudioClip.Create(name, data.Length, 1, Rate, false);
         clip.SetData(data, 0);
         return clip;
     }
 
-    // A key press: a short filtered click, a low thud as it lands, and a quieter click on the way up.
-    AudioClip MakeKey(string name, float length, float thud, float brightness, float loudness)
+    AudioClip Fill(string name, float length, Func<float, float> wave)
     {
         var data = new float[(int)(length * Rate)];
-        float low = 0;
-        float upAt = length * 0.55f;
-        for (int i = 0; i < data.Length; i++)
-        {
-            float t = i / (float)Rate;
-            float noise = White();
-            low += (noise - low) * Mathf.Lerp(0.12f, 0.75f, brightness);
-            float down = Mathf.Exp(-t * 240f);
-            float up = t > upAt ? Mathf.Exp(-(t - upAt) * 320f) * 0.35f : 0f;
-            float body = Mathf.Sin(2 * Mathf.PI * thud * t) * Mathf.Exp(-t * 75f) * 0.55f;
-            float ring = Mathf.Sin(2 * Mathf.PI * thud * 7.3f * t) * Mathf.Exp(-t * 110f) * brightness * 0.35f;
-            data[i] = (low * (down + up) + body + ring) * loudness * Mathf.Clamp01((length - t) * 200f);
-        }
+        for (int i = 0; i < data.Length; i++) data[i] = wave(i / (float)Rate) * Mathf.Clamp01((length - i / (float)Rate) * 60);
         return Make(name, data);
     }
 
-    AudioClip MakeStep(int index)
+    // A dull knock: a low tone that falls a little, plus filtered noise.
+    AudioClip Thump(string name, float length, float pitch, float decay, float loud, float bright)
     {
-        var data = new float[(int)(0.16f * Rate)];
-        float low = 0;
-        for (int i = 0; i < data.Length; i++)
+        float low = 0, phase = 0;
+        return Fill(name, length, t =>
         {
-            float t = i / (float)Rate;
-            low += (White() - low) * 0.05f;
-            data[i] = (low * 1.6f + Mathf.Sin(2 * Mathf.PI * (72 + index * 6) * t) * 0.35f) * Mathf.Exp(-t * 34f) * Mathf.Clamp01(t * 300f) * 0.7f;
-        }
-        return Make("step " + index, data);
+            low += (White() - low) * bright;
+            phase += 2 * Mathf.PI * pitch * (1 + Mathf.Exp(-t * 40)) / Rate;
+            return (low / Mathf.Sqrt(bright) * 0.5f + Mathf.Sin(phase) * 0.6f) * Mathf.Exp(-t * decay) * Mathf.Clamp01(t * 500) * loud;
+        });
     }
 
-    AudioClip Tone(string name, float length, float loudness, float decay, params float[] pitches)
+    AudioClip Tone(string name, float length, float loud, float decay, params float[] pitches) => Fill(name, length, t =>
     {
-        var data = new float[(int)(length * Rate)];
-        for (int i = 0; i < data.Length; i++)
-        {
-            float t = i / (float)Rate, sum = 0;
-            for (int p = 0; p < pitches.Length; p++) sum += Mathf.Sin(2 * Mathf.PI * pitches[p] * t) / (1 + p * 1.5f);
-            data[i] = sum * loudness * Mathf.Exp(-t * decay) * Mathf.Clamp01(t * 400f) * Mathf.Clamp01((length - t) * 100f);
-        }
-        return Make(name, data);
-    }
+        float sum = 0;
+        for (int p = 0; p < pitches.Length; p++) sum += Mathf.Sin(2 * Mathf.PI * pitches[p] * t) / (1 + p);
+        return sum * loud * Mathf.Exp(-t * decay) * Mathf.Clamp01(t * 400);
+    });
 
-    AudioClip Notes(string name, float step, float loudness, params float[] pitches)
+    AudioClip Ring(string name, float length, float loud, float decay, params float[] pitches) => Fill(name, length, t =>
     {
-        float length = step * pitches.Length + 0.45f;
-        var data = new float[(int)(length * Rate)];
+        float sum = 0;
+        for (int p = 0; p < pitches.Length; p++) sum += Mathf.Sin(2 * Mathf.PI * pitches[p] * t) * Mathf.Exp(-t * decay * (1 + p * 0.6f));
+        return sum * loud * 0.5f * Mathf.Clamp01(t * 900);
+    });
+
+    AudioClip Notes(string name, float step, float loud, params float[] pitches) => Fill(name, step * pitches.Length + 0.4f, t =>
+    {
+        float sum = 0;
         for (int p = 0; p < pitches.Length; p++)
-            for (int i = (int)(p * step * Rate); i < data.Length; i++)
-            {
-                float t = i / (float)Rate - p * step;
-                float wave = Mathf.Sin(2 * Mathf.PI * pitches[p] * t) + 0.25f * Mathf.Sin(4 * Mathf.PI * pitches[p] * t);
-                data[i] += wave * loudness * Mathf.Exp(-t * 11f) * Mathf.Clamp01(t * 400f) * Mathf.Clamp01((length - i / (float)Rate) * 50f);
-            }
-        return Make(name, data);
+        {
+            float s = t - p * step;
+            if (s > 0) sum += Mathf.Sin(2 * Mathf.PI * pitches[p] * s) * Mathf.Exp(-s * 11) * Mathf.Clamp01(s * 400);
+        }
+        return sum * loud;
+    });
+
+    AudioClip Noise(string name, float length, Func<float, float> loud, float bright)
+    {
+        float low = 0;
+        return Fill(name, length, t => { low += (White() - low) * bright; return low * loud(t / length) / Mathf.Sqrt(bright); });
     }
 
-    AudioClip Noise(string name, float length, Func<float, float> loudness, float brightness)
+    AudioClip Gun(string name, float length, float loud, float decay)
     {
-        var data = new float[(int)(length * Rate)];
+        float low = 0, deep = 0;
+        return Fill(name, length, t =>
+        {
+            float n = White();
+            low += (n - low) * 0.4f;
+            deep += (n - deep) * 0.04f;
+            return (low * Mathf.Exp(-t * 45) + deep * 3.2f * Mathf.Exp(-t * decay) + Mathf.Sin(2 * Mathf.PI * 62 * t) * Mathf.Exp(-t * 18) * 0.5f) * loud * Mathf.Clamp01(t * 3000);
+        });
+    }
+
+    AudioClip Reloading()
+    {
         float low = 0;
+        float[] clicks = { 0.1f, 0.55f, 1.0f, 1.42f, 1.5f };
+        return Fill("reload", 1.7f, t =>
+        {
+            low += (White() - low) * 0.5f;
+            float sum = 0;
+            foreach (float c in clicks) if (t > c) sum += (low * 0.6f + Mathf.Sin(2 * Mathf.PI * 640 * (t - c)) * 0.3f) * Mathf.Exp(-(t - c) * 60);
+            return sum * 0.5f;
+        });
+    }
+
+    AudioClip Crackle(string name, float length, float loud)
+    {
+        float level = 0;
+        return Fill(name, length, t => { if (rng.NextDouble() < 0.0016f * (1 - t / length)) level = loud; level *= 0.996f; return White() * level; });
+    }
+
+    AudioClip Rattle(string name, float length, float perSecond, float loud)
+    {
+        float low = 0;
+        return Fill(name, length, t =>
+        {
+            low += (White() - low) * 0.35f;
+            float s = Mathf.Repeat(t * perSecond, 1) / perSecond;
+            return (low + Mathf.Sin(2 * Mathf.PI * 240 * s) * 0.5f) * Mathf.Exp(-s * 70) * loud;
+        });
+    }
+
+    AudioClip Zapping()
+    {
+        float gate = 0;
+        return Fill("zap", 3f, t =>
+        {
+            if (rng.NextDouble() < 0.0008) gate = 1;
+            gate *= 0.9985f;
+            float buzz = Mathf.Sign(Mathf.Sin(2 * Mathf.PI * 100 * t)) * 0.10f + Mathf.Sin(2 * Mathf.PI * 50 * t) * 0.15f;
+            return (buzz + White() * gate * 0.35f) * Mathf.Clamp01((3 - t) * 4);
+        });
+    }
+
+    AudioClip Sweep(string name, float length, float from, float to)
+    {
+        float phase = 0;
+        return Fill(name, length, t =>
+        {
+            phase += 2 * Mathf.PI * Mathf.Lerp(from, to, Mathf.Sqrt(t / length)) / Rate;
+            return (Mathf.Sin(phase) + 0.4f * Mathf.Sin(phase * 2) + 0.2f * Mathf.Sin(phase * 3)) * 0.28f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / length * 0.9f + 0.08f));
+        });
+    }
+
+    AudioClip Creak(int index)
+    {
+        float phase = 0, wood = 0;
+        float pitch = 150 + index * 45;
+        return Fill("creak " + index, 1.1f, t =>
+        {
+            phase += 2 * Mathf.PI * (pitch + 60 * Mathf.Sin(t * 5 + index)) / Rate;
+            float grain = Mathf.Pow(Mathf.Abs(Mathf.Sin(phase * 0.13f)), 6);
+            wood += (White() - wood) * 0.2f;
+            return (Mathf.Sin(phase) + wood) * grain * 0.22f * Mathf.Sin(Mathf.PI * t / 1.1f);
+        });
+    }
+
+    // Wordless speech: a buzzing tone through a slow filter, with gaps.
+    AudioClip Voice(string name, float length, float pitch, float loud)
+    {
+        float phase = 0;
+        return Fill(name, length, t =>
+        {
+            phase += 2 * Mathf.PI * pitch * (1.25f - 0.5f * t / length) / Rate;
+            float f = 0;
+            for (int h = 1; h < 9; h++) f += Mathf.Sin(phase * h) * Mathf.Exp(-Mathf.Pow((h * pitch - 620) / 420, 2));
+            return f * 0.3f * loud * Mathf.Sin(Mathf.PI * Mathf.Pow(t / length, 0.6f));
+        });
+    }
+
+    AudioClip Babble(string name, int seconds, float pitch, float loud)
+    {
+        var data = new float[seconds * Rate];
+        float phase = 0;
         for (int i = 0; i < data.Length; i++)
         {
-            low += (White() - low) * brightness;
-            data[i] = low * loudness(i / (float)data.Length) * (1f / Mathf.Sqrt(brightness));
+            float t = i / (float)Rate;
+            int syllable = Mathf.FloorToInt(t * 5.5f);
+            float k = Mathf.Repeat(t * 5.5f, 1), a = Mathf.PerlinNoise(syllable * 0.73f, 3.1f), b = Mathf.PerlinNoise(syllable * 1.31f, 8.4f);
+            phase += 2 * Mathf.PI * pitch * (0.8f + 0.5f * a) / Rate;
+            float formant = 350 + 900 * b, sum = 0;
+            for (int h = 1; h < 8; h++) sum += Mathf.Sin(phase * h) * Mathf.Exp(-Mathf.Pow((h * pitch - formant) / 260, 2));
+            data[i] = b < 0.3f ? 0 : sum * Mathf.Sin(Mathf.PI * k) * loud * 0.6f;
         }
         return Make(name, data);
     }
@@ -219,111 +355,74 @@ public class GameAudio : MonoBehaviour
         return result;
     }
 
-    AudioClip MakeBrewing()
+    AudioClip Hum(string name, int seconds, float bright, float tone, float loud)
     {
-        var data = new float[Rate * 3];
-        float low = 0, bubble = 0, bubblePitch = 300, bubbleTime = 0;
-        for (int i = 0; i < data.Length; i++)
-        {
-            float t = i / (float)Rate;
-            low += (White() - low) * 0.09f;
-            bubbleTime += 1f / Rate;
-            if (bubbleTime > 0.07f && rng.NextDouble() < 0.0006) { bubbleTime = 0; bubble = 0.2f; bubblePitch = 220 + (float)rng.NextDouble() * 380; }
-            bubble *= 0.9994f;
-            float pump = Mathf.Sin(2 * Mathf.PI * 50 * t) * 0.10f + Mathf.Sin(2 * Mathf.PI * 100 * t) * 0.06f;
-            data[i] = low * 0.55f + pump + Mathf.Sin(2 * Mathf.PI * bubblePitch * bubbleTime * (1 + bubbleTime * 5)) * bubble;
-        }
-        return Make("brewing", Seamless(data, Rate / 4));
-    }
-
-    AudioClip MakeHum()
-    {
-        var data = new float[Rate * 3];
+        var data = new float[Rate * seconds];
         float low = 0;
         for (int i = 0; i < data.Length; i++)
         {
-            low += (White() - low) * 0.03f;
-            data[i] = low * 1.1f + Mathf.Sin(2 * Mathf.PI * 118 * i / Rate) * 0.03f;
+            low += (White() - low) * bright;
+            data[i] = low * loud + Mathf.Sin(2 * Mathf.PI * tone * i / Rate) * 0.03f;
         }
-        return Make("computer fan", Seamless(data, Rate / 2));
+        return Make(name, Seamless(data, Rate / 2));
     }
 
-    // A light breeze with a few birds, 20 seconds long.
-    AudioClip MakeGarden()
+    AudioClip Motor()
     {
-        var data = new float[Rate * 20];
+        var data = new float[Rate * 2];
         float low = 0;
         for (int i = 0; i < data.Length; i++)
         {
-            float t = i / (float)Rate;
-            low += (White() - low) * 0.05f;
-            data[i] = low * (0.35f + 0.2f * Mathf.Sin(t * 0.63f) + 0.12f * Mathf.Sin(t * 1.9f));
+            float t = i / (float)Rate, chug = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(2 * Mathf.PI * 14 * t), 3);
+            low += (White() - low) * 0.08f;
+            data[i] = (Mathf.Sin(2 * Mathf.PI * 56 * t) * 0.35f + low * 1.2f) * (0.35f + 0.65f * chug) * 0.6f;
         }
-        for (int song = 0; song < 13; song++)
-        {
-            float start = 0.6f + (float)rng.NextDouble() * 17.5f, basePitch = 2300 + (float)rng.NextDouble() * 1900, loud = 0.03f + (float)rng.NextDouble() * 0.07f;
-            int notes = 2 + rng.Next(5);
-            float slide = ((float)rng.NextDouble() - 0.4f) * 900;
-            for (int n = 0; n < notes; n++)
-            {
-                int from = (int)((start + n * 0.13f) * Rate);
-                float phase = 0;
-                for (int i = 0; i < Rate * 0.085f && from + i < data.Length; i++)
-                {
-                    float k = i / (Rate * 0.085f);
-                    phase += 2 * Mathf.PI * (basePitch + slide * k + 160 * Mathf.Sin(k * 22)) / Rate;
-                    data[from + i] += Mathf.Sin(phase) * Mathf.Sin(Mathf.PI * k) * loud;
-                }
-            }
-        }
-        return Make("garden", Seamless(data, Rate));
+        return Make("generator", data);
     }
 
-    // A slow four-chord loop on a soft electric piano, for the radio.
-    AudioClip MakeMusic()
+    AudioClip Rain()
     {
-        const float beat = 60f / 72f;
-        float bar = beat * 4;
-        int[][] chords = { new[] { 53, 60, 64, 69 }, new[] { 52, 59, 62, 67 }, new[] { 50, 57, 60, 65 }, new[] { 48, 55, 59, 64 } };
-        int[] melody = { 76, 72, 74, 69, 71, 67, 72, 74, 69, 72, 65, 69, 67, 71, 64, 67 };
-        int total = (int)(bar * 8 * Rate);
-        var data = new float[total];
-        for (int b = 0; b < 8; b++)
+        var data = new float[Rate * 12];
+        float low = 0, drop = 0;
+        for (int i = 0; i < data.Length; i++)
         {
-            int[] chord = chords[b % 4];
-            for (int n = 0; n < chord.Length; n++)
-            {
-                AddNote(data, b * bar + n * 0.03f, chord[n], 3.2f, 0.11f);
-                AddNote(data, b * bar + beat * 2.5f + n * 0.02f, chord[n], 1.6f, 0.06f);
-            }
-            AddNote(data, b * bar, chord[0] - 12, 2.8f, 0.16f);
-            for (int m = 0; m < 2; m++)
-                if (rng.NextDouble() < 0.85) AddNote(data, b * bar + beat * (1 + m * 2) + beat * 0.5f * rng.Next(0, 2), melody[(b * 2 + m) % melody.Length], 1.7f, 0.07f);
+            float t = i / (float)Rate, n = White();
+            low += (n - low) * 0.22f;
+            if (rng.NextDouble() < 0.0025) drop = 0.05f + 0.16f * (float)rng.NextDouble();
+            drop *= 0.985f;
+            data[i] = low * (0.42f + 0.10f * Mathf.Sin(t * 0.9f)) + n * drop;
         }
-        return Make("radio music", data);
+        return Make("rain", Seamless(data, Rate));
     }
 
-    static void AddNote(float[] data, float start, int note, float length, float loudness)
+    AudioClip Drone()
     {
-        float pitch = 440f * Mathf.Pow(2f, (note - 69) / 12f);
-        int from = (int)(start * Rate), count = (int)(length * Rate);
-        for (int i = 0; i < count; i++)
+        var data = new float[Rate * 16];                  // every pitch fits a whole number of times, so it loops cleanly
+        float[] pitches = { 41, 41.25f, 61.5f, 82.125f, 87 };
+        for (int i = 0; i < data.Length; i++)
         {
-            float t = i / (float)Rate;
-            float envelope = Mathf.Exp(-t * 1.7f) * Mathf.Clamp01(t * 90f) * Mathf.Clamp01((length - t) * 6f);
-            float bell = Mathf.Sin(2 * Mathf.PI * pitch * 2f * t) * Mathf.Exp(-t * 5f) * 0.9f;
-            float tremolo = 1f + 0.12f * Mathf.Sin(2 * Mathf.PI * 4.2f * t);
-            data[(from + i) % data.Length] += Mathf.Sin(2 * Mathf.PI * pitch * t + bell) * envelope * loudness * tremolo;   // wraps around, so it loops cleanly
+            float t = i / (float)Rate, sum = 0;
+            for (int p = 0; p < pitches.Length; p++) sum += Mathf.Sin(2 * Mathf.PI * pitches[p] * t) * (0.6f + 0.4f * Mathf.Sin(2 * Mathf.PI * (p + 1) / 16f * t)) / (1 + p * 0.5f);
+            data[i] = sum * 0.3f;
         }
+        return Make("drone", data);
     }
 
-    /// <summary>Used by the automatic test: loudest sample of every generated clip.</summary>
+    AudioClip Mix(string name, AudioClip a, AudioClip b)
+    {
+        var x = new float[a.samples]; var y = new float[b.samples];
+        a.GetData(x, 0); b.GetData(y, 0);
+        for (int i = 0; i < Mathf.Min(x.Length, y.Length); i++) x[i] += y[i];
+        return Make(name, x);
+    }
+
+    /// <summary>Used by the automatic test: checks the level of every generated clip.</summary>
     public string CheckClips(out bool ok)
     {
         ok = true;
         string report = "";
-        AudioClip[] all = { softKeys[0], clackKeys[0], space, steps[0], tick, chime, right, wrong, alert, fix, ship, cash, denied, star, roll, sip, mug,
-            coffeeSpeaker.clip, radioSpeaker.clip, windowSpeaker.clip, computerSpeaker.clip };
+        AudioClip[] all = { steps[0], creaks[0], bangs[0], tick, snap, done, beep, denied, switchOn, pickup, roll, alarm, clear, hurt, shout, shot, enemyShot, empty, reload, hit, ricochet, heavyStep,
+            metal, doorBreak, slam, shutter, strobe, zap, stairs, body, powerDown, powerUp, rain.clip, drone.clip, radioHiss.clip, radioVoice.clip, generatorSpeaker.clip, computerSpeaker.clip, tvSpeaker.clip, sprinklerSpeaker.clip };
         foreach (AudioClip clip in all)
         {
             var data = new float[clip.samples];
@@ -331,7 +430,7 @@ public class GameAudio : MonoBehaviour
             float peak = 0;
             foreach (float f in data) peak = Mathf.Max(peak, Mathf.Abs(f));
             report += clip.name + "=" + peak.ToString("0.00") + " ";
-            if (peak < 0.02f || peak > 1f || float.IsNaN(peak)) ok = false;
+            if (peak < 0.02f || peak > 0.95f || float.IsNaN(peak)) ok = false;
         }
         return report;
     }
