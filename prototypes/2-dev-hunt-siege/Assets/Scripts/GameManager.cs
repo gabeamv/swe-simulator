@@ -22,7 +22,7 @@ public class GameManager : MonoBehaviour
         public float blackoutAfter;
         [Tooltip("Cameras that break at the start of the quiet spell.")]
         public int brokenCameras = 1;
-        public int bulletsHidden = 4;
+        public int bulletsHidden = 2;
     }
 
     [Header("Easy things to tweak")]
@@ -70,6 +70,7 @@ public class GameManager : MonoBehaviour
     float messageUntil;
 
     [NonSerialized] public Side[] forcedSides;     // used by the automatic test
+    [NonSerialized] public bool holdClock;         // used by the automatic test
     bool blackoutDone;
 
     void Awake()
@@ -174,7 +175,7 @@ public class GameManager : MonoBehaviour
         NightSeconds += Time.deltaTime;
         if (Now == Phase.Prepare)
         {
-            PrepareLeft -= Time.deltaTime;
+            if (!holdClock) PrepareLeft -= Time.deltaTime;
             if (PrepareLeft <= 0) StartCoroutine(Assault());
             return;
         }

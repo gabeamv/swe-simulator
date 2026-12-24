@@ -20,6 +20,7 @@ Double-click `Builds/Windows/DevHuntSiege.exe`. Surviving the whole night takes 
 - **Right mouse** aim, **left mouse** shoot, **R** reload. One hit on the mask kills a normal gunman
 - **Q** tablet (keys **1 to 4**), **F** torch, **Esc** pause
 
+You get 10 bullets in the whole night if you find them all, for 11 enemies. Let the machines do most of the work.
 Tip: a shutter only sends them to another door. Leave one way in, and put your machines there.
 
 ## Open it in Unity
@@ -30,7 +31,7 @@ Tip: a shutter only sends them to another door. Leave one way in, and put your m
 ## Three easy numbers to change
 Click **Game** (first two) or **Player** (third) in the Hierarchy and look in the Inspector:
 - **Game Manager > Waves > Prepare Seconds** (85, 70, 75): time before each attack.
-- **Game Manager > Waves > Bullets Hidden** (3, 4, 5): loose bullets in the house each wave.
-- **Pistol > Start Spare** (4): spare bullets at the start.
+- **Game Manager > Waves > Bullets Hidden** (2, 2, 2): loose bullets in the house each wave.
+- **Pistol > Start Loaded** (4): bullets in the pistol at the start.
 
 The menu **Prototype > Rebuild Scene** makes the scene again from code and replaces changes made by hand.

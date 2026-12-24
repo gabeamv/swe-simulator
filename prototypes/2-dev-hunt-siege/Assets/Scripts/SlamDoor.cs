@@ -10,7 +10,7 @@ public class SlamDoor : Machine
     public Collider leaf;
     [Tooltip("The space the door sweeps through, in world space.")]
     public Bounds doorway;
-    public float damage = 70, stunSeconds = 3, shutSeconds = 6;
+    public float damage = 100, stunSeconds = 3, shutSeconds = 6;
 
     float shutLeft, angle;
     public override bool Active => shutLeft > 0;

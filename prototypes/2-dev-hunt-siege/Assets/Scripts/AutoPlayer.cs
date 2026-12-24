@@ -13,6 +13,7 @@ using UnityEngine.UI;
 ///   tour     looks at every room and screen and saves pictures
 ///   checks   tries every control, task, machine, entry, dying and restarting
 ///   win      plays the whole night sensibly and should survive
+///   pistol   plays the night but ignores the machines, and should run out of bullets
 ///   passive  does nothing at all and should be killed
 /// It uses fake keyboard and mouse devices, so it goes through the same input code as a person.
 /// </summary>
@@ -33,6 +34,8 @@ public class AutoPlayer : MonoBehaviour
     Vector2 pointer = new Vector2(800, 450);
     bool leftDown, rightDown;
     readonly HashSet<Key> held = new HashSet<Key>();
+    static bool Night => scenario == "win" || scenario == "pistol";
+    bool ranDry;
     PlayerController Player => game.player;
     TaskScreen Tasks => game.taskScreen;
 
@@ -64,7 +67,7 @@ public class AutoPlayer : MonoBehaviour
         mouse = InputSystem.AddDevice<Mouse>("RobotMouse" + (restarted ? "2" : ""));
         if (restarted) { StartCoroutine(AfterRestart()); return; }
         StartCoroutine(Guard());
-        StartCoroutine(scenario == "checks" ? Checks() : scenario == "win" ? PlayNight() : scenario == "passive" ? Passive() : Tour());
+        StartCoroutine(scenario == "checks" ? Checks() : Night ? PlayNight() : scenario == "passive" ? Passive() : Tour());
     }
 
     static void OnLog(string message, string stack, LogType type)
@@ -86,7 +89,7 @@ public class AutoPlayer : MonoBehaviour
 
     IEnumerator Tour()
     {
-        game.waves[0].prepareSeconds = 9999;
+        game.holdClock = true;
         yield return new WaitForSecondsRealtime(2f);
         yield return Shot("title");
         yield return Click(hud.startButton);
@@ -180,7 +183,7 @@ public class AutoPlayer : MonoBehaviour
 
     IEnumerator Checks()
     {
-        game.waves[0].prepareSeconds = 9999;
+        game.holdClock = true;
         yield return new WaitForSecondsRealtime(2);
         string clips = sound(out bool ok);
         Check(ok, "sound levels are sane: " + clips);
@@ -194,6 +197,7 @@ public class AutoPlayer : MonoBehaviour
         yield return CheckTasks();
         yield return CheckMachines();
         yield return CheckEntries();
+        yield return CheckDoorway();
         yield return CheckBlackout();
         yield return CheckDeath();
     }
@@ -221,6 +225,8 @@ public class AutoPlayer : MonoBehaviour
         yield return WalkTo(V(0, 0, -1.2f), 25); Check(Vector3.Distance(Player.transform.position, V(0, 0, -1.2f)) < 0.8f, "player can climb the cellar stairs to the hall");
 
         // Shooting: body, head, miss, ammunition.
+        Player.pistol.AddBullets(10 - Player.pistol.Loaded);
+        yield return Tap(Key.R); yield return new WaitForSeconds(2);
         Enemy e = Dummy(V(0, 0, -4), 180);
         yield return Teleport(V(0, 0, 0.3f), 180);
         yield return new WaitForSeconds(0.3f);
@@ -395,9 +401,17 @@ public class AutoPlayer : MonoBehaviour
         yield return Tap(Key.Q); yield return Tap(Key.Digit1);
         Check(m[0].Active, "tablet key 1 slams the door");
         yield return new WaitForSeconds(0.5f);
-        Check(Mathf.Approximately(e.health, 30) && e.Now == Enemy.State.Stunned, "slam door hurts and stuns, health " + e.health);
+        Check(e.Dead, "slam door kills a gunman in the doorway");
         Check(((SlamDoor)m[0]).blocker.enabled, "slam door blocks the way while shut");
         yield return Tap(Key.Q);
+        yield return Clear();
+
+        yield return new WaitForSeconds(6);
+        PowerOnly(Circuit.SlamDoor);
+        e = game.Spawn(Side.Front, true); e.PlaceInside(V(0, 0, -2.6f)); e.Stun(0.1f);
+        m[0].Trigger("you");
+        yield return new WaitForSeconds(0.5f);
+        Check(Mathf.Approximately(e.health, 100) && e.Now == Enemy.State.Stunned, "slam door hurts and stuns the boss, health " + e.health);
         yield return Clear();
 
         PowerOnly(Circuit.Strobe, Circuit.Television);
@@ -484,6 +498,27 @@ public class AutoPlayer : MonoBehaviour
 
     IEnumerator StayAlive() { while (true) { Player.Heal(100); yield return null; } }
 
+    // The boss comes through the control room door towards the corner where he once could shoot from cover.
+    IEnumerator CheckDoorway()
+    {
+        yield return Clear();
+        PowerOnly();
+        Player.Heal(100);
+        yield return Teleport(V(-5.0f, -2.9f, 1.4f), 124);
+        Enemy boss = game.Spawn(Side.Hatch, true);
+        boss.PlaceInside(V(1.2f, -2.9f, -2.2f));
+        boss.Hear(Player.transform.position);
+        float health = Player.Health, limit = Time.time + 25;
+        while (Player.Health >= health && Time.time < limit) yield return null;
+        Check(Player.Health < health && !Physics.Linecast(Player.EyePoint, boss.Chest, game.sightBlockers, QueryTriggerInteraction.Ignore), "the boss shoots only when the player can hit him back, from " + boss.transform.position.ToString("0.0"));
+        Player.pistol.AddBullets(12);
+        if (Player.pistol.Loaded < 6) { yield return Tap(Key.R); yield return new WaitForSeconds(1.8f); }
+        yield return Fight();
+        Check(boss.Dead && Player.Alive, "the boss can be shot in the control room doorway, player health " + Player.Health);
+        Player.Heal(100);
+        yield return Clear();
+    }
+
     IEnumerator CheckBlackout()
     {
         foreach (Entry x in game.entries) x.Repair();
@@ -508,7 +543,7 @@ public class AutoPlayer : MonoBehaviour
             yield return TurnTo(gen.focusPoint.position, 1, 3);
             Hold(Key.E);
             float limit = Time.time + 5;
-            while (game.power.Blackout && Time.time < limit && Player.Alive) { if (Visible() != null && scenario == "win") { Release(); yield return Fight(); yield return TurnTo(gen.focusPoint.position, 1, 3); Hold(Key.E); limit = Time.time + 5; } yield return null; }
+            while (game.power.Blackout && Time.time < limit && Player.Alive) { if (Visible() != null && Night) { Release(); yield return Fight(); yield return TurnTo(gen.focusPoint.position, 1, 3); Hold(Key.E); limit = Time.time + 5; } yield return null; }
             Release();
         }
     }
@@ -538,7 +573,7 @@ public class AutoPlayer : MonoBehaviour
         yield return Tap(Key.Space);
         yield return new WaitForSecondsRealtime(0.4f);
         Pistol g = Player.pistol;
-        Check(game.WaveIndex == 0 && Player.Health == 100 && g.Loaded == 6 && g.Spare == 4 && game.enemies.Count == 0 && !game.power.Blackout && game.power.Used == 2 && game.KilledByPistol == 0 && !game.automation.rules[0].deployed && game.radio.Progress == 0, "restart gives a clean state");
+        Check(game.WaveIndex == 0 && Player.Health == 100 && g.Loaded == g.startLoaded && g.Spare == g.startSpare && game.enemies.Count == 0 && !game.power.Blackout && game.power.Used == 2 && game.KilledByPistol == 0 && !game.automation.rules[0].deployed && game.radio.Progress == 0, "restart gives a clean state");
         Finish();
     }
 
@@ -565,6 +600,7 @@ public class AutoPlayer : MonoBehaviour
         yield return new WaitForSecondsRealtime(0.3f);
         Time.timeScale = speed;
         StartCoroutine(Diary());
+        StartCoroutine(HurtNotes());
         while (game.Playing)
         {
             int wave = game.WaveIndex;
@@ -577,7 +613,8 @@ public class AutoPlayer : MonoBehaviour
         yield return Shot("night_end");
         Pistol g = Player.pistol;
         Note("machines " + game.KilledByMachines + ", pistol " + game.KilledByPistol + ", fired " + g.Fired + ", hits " + g.Hits + ", left " + (g.Loaded + g.Spare) + ", found " + game.BulletsFound + ", tasks " + game.TasksDone + ", health " + Player.Health.ToString("0"));
-        Check(game.Now == GameManager.Phase.Won, "sensible play: " + game.Now + " in wave " + (game.WaveIndex + 1) + " after " + Hud.Clock(game.NightSeconds));
+        if (scenario == "pistol") Check(ranDry, "ignoring the machines runs out of bullets: " + game.Now + " in wave " + (game.WaveIndex + 1) + " after " + Hud.Clock(game.NightSeconds));
+        else Check(game.Now == GameManager.Phase.Won, "sensible play: " + game.Now + " in wave " + (game.WaveIndex + 1) + " after " + Hud.Clock(game.NightSeconds));
         Finish();
     }
 
@@ -587,6 +624,7 @@ public class AutoPlayer : MonoBehaviour
         int lastLog = 0, stuck = 0;
         while (game.Playing)
         {
+            if (Player.pistol.Loaded + Player.pistol.Spare == 0) ranDry = true;
             string who = "";
             foreach (Enemy e in game.enemies) if (!e.Dead) { who += " " + e.Now + (e.Inside ? "(in)" : "") + (e.StuckTime > 5 ? "!stuck" : ""); if (e.StuckTime > 7) stuck++; }
             if (game.Now == GameManager.Phase.Assault || game.log.Count != lastLog) Note("w" + (game.WaveIndex + 1) + " " + Hud.Clock(game.NightSeconds) + " hp" + Player.Health.ToString("0") + " ammo" + (Player.pistol.Loaded + Player.pistol.Spare) + who);
@@ -596,8 +634,33 @@ public class AutoPlayer : MonoBehaviour
         if (stuck > 0) Note("standstill samples: " + stuck);
     }
 
+    // One line whenever the player is hurt: what could he see, and could he have shot back?
+    string doing = "";
+    IEnumerator HurtNotes()
+    {
+        float health = Player.Health;
+        while (game.Playing || Player.Health < health)
+        {
+            if (Player.Health < health)
+            {
+                string who = "";
+                foreach (Enemy e in game.enemies) if (!e.Dead && e.Now == Enemy.State.Fight)
+                {
+                    bool wall = Physics.Linecast(Player.EyePoint, e.body.head.position + Vector3.up * 0.1f, out RaycastHit hit, game.sightBlockers, QueryTriggerInteraction.Ignore);
+                    who += (e.leader ? " boss" : " gunman") + e.transform.position.ToString("0.0") + (wall ? " head hidden by " + hit.collider.name + hit.point.ToString("0.0") : " head in sight");
+                }
+                Pistol g = Player.pistol;
+                Note("hurt at " + Hud.Clock(game.NightSeconds) + " hp" + Player.Health.ToString("0") + " doing:" + doing + " at" + Player.transform.position.ToString("0.0") + " facing" + Player.view.transform.forward.ToString("0.0") + " loaded" + g.Loaded + " spare" + g.Spare + (g.Reloading ? " reloading" : "") + (Player.HandsFree ? "" : " HANDS BUSY") + (Player.TabletUp ? " TABLET" : "") + (Mouse.current == mouse && Keyboard.current == keys ? "" : " INPUT LOST to " + Mouse.current?.name + "/" + Keyboard.current?.name) + " fps" + (1 / Time.unscaledDeltaTime).ToString("0") + who);
+            }
+            health = Player.Health;
+            yield return null;
+        }
+    }
+
     IEnumerator Prepare()
     {
+        doing = "prepare";
+        if (scenario == "pistol") { yield return Scavenge(); yield break; }
         yield return WalkTo(V(-3.7f, -2.9f, -1.5f), 30);
         yield return TurnTo(V(-3.7f, -1.95f, -2.8f), 0.5f, 3);
         yield return Tap(Key.E);
@@ -625,7 +688,12 @@ public class AutoPlayer : MonoBehaviour
         yield return Shot("win_ready_wave" + (game.WaveIndex + 1));
         yield return Tap(Key.Tab);
         yield return Until(() => !Player.Seated && !Player.Moving, 3);
-        // Scavenge as long as there is time to come back.
+        yield return Scavenge();
+    }
+
+    // Collects bullets as long as there is time to come back.
+    IEnumerator Scavenge()
+    {
         foreach (AmmoPickup a in game.pickups)
         {
             if (a.Bullets == 0 || game.PrepareLeft < 14) continue;
@@ -647,9 +715,12 @@ public class AutoPlayer : MonoBehaviour
     // Waits in a corner of the control room that covers both doors, and leaves it to restart the generator.
     IEnumerator Defend()
     {
+        doing = "generator";
         if (game.power.Blackout) { yield return RestartGenerator(); }
+        doing = "to post";
         Vector3 post = V(-5.3f, -2.9f, 0.9f);
         if (Vector3.Distance(Player.transform.position, post) > 0.9f) yield return WalkTo(post, 30, 0.6f);
+        doing = "post";
         if (Visible() != null) { yield return Fight(); yield break; }
         if (Player.pistol.Loaded < 3 && Player.pistol.Spare > 0) yield return Tap(Key.R);
         yield return TurnTo(V(-1.4f, -1.5f, -1.7f), 2, 0.3f);
@@ -664,16 +735,29 @@ public class AutoPlayer : MonoBehaviour
         {
             if (e.Dead) continue;
             float d = Vector3.Distance(Player.EyePoint, e.body.head.position);
-            if (d > near || Physics.Linecast(Player.EyePoint, e.body.head.position + Vector3.up * 0.1f, game.sightBlockers, QueryTriggerInteraction.Ignore)) continue;
+            if (d > near || !Exposed(e, out _)) continue;
             near = d; best = e;
         }
         return best;
+    }
+
+    // The part of him the player can see from here: head first, then the edge of the mask, then the chest.
+    bool Exposed(Enemy e, out Vector3 point)
+    {
+        foreach (Vector3 p in new[] { e.body.head.position + Vector3.up * 0.1f, e.body.EyePoint, e.body.chest.position + Vector3.up * 0.25f })
+        {
+            point = p;
+            if (!Physics.Linecast(Player.EyePoint, p, game.sightBlockers, QueryTriggerInteraction.Ignore)) return true;
+        }
+        point = e.body.head.position;
+        return false;
     }
 
     // Aims like an average player: a short reaction, a limited turning speed and a hand that is not steady.
     IEnumerator Fight()
     {
         Release();
+        doing += " fight";
         yield return new WaitForSeconds(0.3f);
         while (Player.Alive && game.Playing)
         {
@@ -685,7 +769,7 @@ public class AutoPlayer : MonoBehaviour
             float limit = Time.time + 1.1f;
             while (e != null && !e.Dead && Time.time < limit)
             {
-                if (Steer(e.body.head.position + Vector3.up * 0.1f + wobble, 260) < 0.8f && Player.pistol.Aim01 > 0.9f) break;
+                if (Steer((Exposed(e, out Vector3 seen) ? seen : e.body.head.position) + wobble, 260) < 0.8f && Player.pistol.Aim01 > 0.9f) break;
                 yield return null;
             }
             yield return Trigger();
@@ -781,7 +865,7 @@ public class AutoPlayer : MonoBehaviour
             if (flat.magnitude < reach && up < 2) break;
             Vector3 atEnd = end.position - Player.transform.position; atEnd.y = 0;
             if (atEnd.magnitude < 0.25f && Mathf.Abs(end.position.y - Player.transform.position.y) < 1) break;
-            if (scenario == "win" && Visible() != null && Player.pistol.Loaded + Player.pistol.Spare > 0) { yield return Fight(); continue; }
+            if (Night && Visible() != null && Player.pistol.Loaded + Player.pistol.Spare > 0) { yield return Fight(); continue; }
             NavMesh.SamplePosition(Player.transform.position, out NavMeshHit here, 1.5f, NavMesh.AllAreas);
             if (!NavMesh.CalculatePath(here.position, end.position, NavMesh.AllAreas, path) || path.corners.Length < 2) { yield return null; continue; }
             Vector3 next = path.corners[1];
@@ -790,7 +874,7 @@ public class AutoPlayer : MonoBehaviour
             float off = Steer(next, 420);
             held.Clear();
             if (off < 25) held.Add(Key.W);
-            if (off < 12 && scenario == "win" && game.power.Blackout) held.Add(Key.LeftShift);
+            if (off < 12 && Night && game.power.Blackout) held.Add(Key.LeftShift);
             Vector3 before = Player.transform.position;
             if (slow > 0.6f) held.Add(slow % 1.2f < 0.6f ? Key.A : Key.D);
             SendKeys();

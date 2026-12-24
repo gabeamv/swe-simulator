@@ -236,13 +236,16 @@ public class Enemy : MonoBehaviour
 
     void Fight()
     {
+        // With only his eyes past a door frame he keeps coming: he may not shoot before the player can hit him too.
+        bool inTheOpen = !Physics.Linecast(Chest, Player.EyePoint, game.sightBlockers, QueryTriggerInteraction.Ignore);
+        if (!Inside && !inTheOpen) { GetIn(); return; }
         Now = State.Fight;
         float distance = Vector3.Distance(Chest, Player.Chest);
-        if (Inside && distance > 6) { agent.speed = walkSpeed; Go(); if (Time.time > repath) SetGoal(Player.transform.position, 0.5f); }
+        if (Inside && (distance > 6 || !inTheOpen)) { agent.speed = walkSpeed; Go(); if (Time.time > repath) SetGoal(Player.transform.position, 0.5f); }
         else Stop();
         Face(Player.transform.position);
         shotTimer -= Time.deltaTime;
-        if (seenFor > reactionSeconds && shotTimer <= 0) Fire(distance);
+        if (inTheOpen && seenFor > reactionSeconds && shotTimer <= 0) Fire(distance);
     }
 
     void Fire(float distance)

@@ -177,9 +177,15 @@ public static partial class SceneBuilder
 
         b.head = Group("Head", b.chest, V(0, 0.60f, 0.01f));
         Put("Hood", b.head, MeshFactory.Lathe("hood", 20, new Vector2(0.10f, -0.05f), new Vector2(0.135f, 0.06f), new Vector2(0.138f, 0.15f), new Vector2(0.11f, 0.24f), new Vector2(0.05f, 0.285f), new Vector2(0.001f, 0.292f)), coat, V(0, 0, -0.015f)).localScale = V(0.95f, 1, 1.05f);
-        // A smooth blank mask with two dark eyes.
+        // A rough, carved mask: deep eyes under a brow, a nose ridge, a thin mouth and an old crack.
         Put("Mask", b.head, MeshFactory.Lathe("mask", 24, new Vector2(0.001f, -0.03f), new Vector2(0.055f, -0.01f), new Vector2(0.092f, 0.07f), new Vector2(0.097f, 0.14f), new Vector2(0.075f, 0.2f), new Vector2(0.001f, 0.225f)), leader ? "LeaderMask" : "Mask", V(0, 0, 0.062f)).localScale = V(1, 1, 0.92f);
-        foreach (int s in new[] { -1, 1 }) Box("Eye", b.head, V(s * 0.037f, 0.125f, 0.142f), V(0.032f, 0.016f, 0.02f), "Black", 0.007f, V(0, s * 20, s * -8));
+        foreach (int s in new[] { -1, 1 }) Box("Eye", b.head, V(s * 0.037f, 0.125f, 0.142f), V(0.042f, 0.022f, 0.022f), "Pit", 0.009f, V(0, s * 20, s * 12));
+        string face = leader ? "LeaderMask" : "Mask";
+        foreach (int s in new[] { -1, 1 }) Box("Brow", b.head, V(s * 0.037f, 0.146f, 0.146f), V(0.056f, 0.012f, 0.026f), face, 0.005f, V(0, s * 20, s * 16));
+        Box("Nose", b.head, V(0, 0.098f, 0.150f), V(0.017f, 0.055f, 0.026f), face, 0.007f, V(-8, 0, 0));
+        Box("Mouth", b.head, V(0, 0.045f, 0.131f), V(0.052f, 0.007f, 0.016f), "Pit", 0.003f, V(18, 0, 0));
+        foreach (int s in new[] { -1, 1 }) Box("Cheek cut", b.head, V(s * 0.047f, 0.075f, 0.134f), V(0.005f, 0.045f, 0.014f), "Black", 0.002f, V(4, s * 28, s * 16));
+        Put("Crack", b.head, MeshFactory.Tube("mask crack", 0.0022f, 4, V(0.012f, 0.218f, 0.108f), V(0.022f, 0.195f, 0.133f), V(0.014f, 0.178f, 0.143f), V(0.024f, 0.160f, 0.149f)), "Black", Vector3.zero);
         b.eyes = Group("Eyes", b.head, V(0, 0.12f, 0.12f));
 
         Transform Arm(int side)

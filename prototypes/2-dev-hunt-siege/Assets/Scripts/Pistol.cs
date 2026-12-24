@@ -6,7 +6,9 @@ public class Pistol : MonoBehaviour
 {
     [Header("Easy things to tweak")]
     public int magazineSize = 6;
-    public int startSpare = 4;
+    [Tooltip("Rounds in the magazine at the start of the night, and loose ones in the pocket.")]
+    public int startLoaded = 4;
+    public int startSpare = 0;
     public float bodyDamage = 40, headDamage = 120;
     [Tooltip("Damage on the leader's vest.")]
     public float vestDamage = 28;
@@ -35,7 +37,7 @@ public class Pistol : MonoBehaviour
 
     float reload, wait, recoil;
 
-    void Awake() { Loaded = magazineSize; Spare = startSpare; }
+    void Awake() { Loaded = startLoaded; Spare = startSpare; }
 
     public void AddBullets(int n) => Spare += n;
 

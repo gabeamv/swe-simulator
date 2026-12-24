@@ -130,6 +130,7 @@ public static partial class SceneBuilder
         Mat("Roof", Hex("#33302f"), 0.2f, 0, plaster, Vector2.one * 3, plasterN, 1.5f);
         Mat("Shutter", Hex("#878d90"), 0.55f, 0.7f, null, Vector2.one * 1.4f, ridges, 1.2f);
         Mat("Black", Hex("#1c1d1f"), 0.45f);
+        Mat("Pit", Hex("#070707"), 0f);
         Mat("SoftBlack", Hex("#2a2b2d"), 0.25f);
         Mat("Grey", Hex("#75797b"), 0.4f);
         Mat("Steel", Hex("#aeb2b4"), 0.68f, 0.9f);
@@ -152,8 +153,8 @@ public static partial class SceneBuilder
         Mat("Coat", Hex("#23252a"), 0.12f, 0, fabric, Vector2.one * 6, fabricN, 0.8f);
         Mat("CoatLight", Hex("#383a3e"), 0.2f, 0, fabric, Vector2.one * 6, fabricN, 0.8f);
         Mat("Trousers", Hex("#1d2024"), 0.08f, 0, fabric, Vector2.one * 6);
-        Mat("Mask", Hex("#b5ad93"), 0.55f, 0, null, null, null, 1, new Color(0.012f, 0.011f, 0.008f));
-        Mat("LeaderMask", Hex("#a8402f"), 0.6f, 0, null, null, null, 1, new Color(0.016f, 0.005f, 0.003f));
+        Mat("Mask", Hex("#6d6552"), 0.18f, 0, concrete, Vector2.one * 5, plasterN, 1.3f, new Color(0.008f, 0.007f, 0.005f));
+        Mat("LeaderMask", Hex("#7d2b1e"), 0.2f, 0, concrete, Vector2.one * 5, plasterN, 1.3f, new Color(0.012f, 0.004f, 0.002f));
 
         Mat("Bulb", Color.white, 0.1f, 0, null, null, null, 1, new Color(4f, 2.6f, 1.3f));
         Mat("BulbRed", Hex("#aa3322"), 0.1f, 0, null, null, null, 1, new Color(3f, 0.35f, 0.15f));
@@ -334,9 +335,9 @@ public static partial class SceneBuilder
         game.bulletTargets = 1 << 0 | 1 << Moving | 1 << EnemyLayer;
         game.waves = new[]
         {
-            new GameManager.Wave { prepareSeconds = 85, squads = new[] { 2 }, brokenCameras = 1, bulletsHidden = 3 },
-            new GameManager.Wave { prepareSeconds = 70, squads = new[] { 2, 2 }, brokenCameras = 2, bulletsHidden = 4 },
-            new GameManager.Wave { prepareSeconds = 75, squads = new[] { 2, 2 }, leader = true, blackoutAfter = 16, brokenCameras = 2, bulletsHidden = 5 }
+            new GameManager.Wave { prepareSeconds = 85, squads = new[] { 2 }, brokenCameras = 1, bulletsHidden = 2 },
+            new GameManager.Wave { prepareSeconds = 70, squads = new[] { 2, 2 }, brokenCameras = 2, bulletsHidden = 2 },
+            new GameManager.Wave { prepareSeconds = 75, squads = new[] { 2, 2 }, leader = true, blackoutAfter = 16, brokenCameras = 2, bulletsHidden = 2 }
         };
 
         BuildPlayer();
